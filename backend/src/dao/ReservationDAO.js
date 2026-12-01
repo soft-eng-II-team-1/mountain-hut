@@ -44,7 +44,7 @@ class ReservationDAO {
         if (!slot) {
             throw new Error("Slot not found");
         }
-        
+
         // 1. Fetch all tables assigned to this specific slot
         const slotTables = await db.slot_table.findMany({
             where: { slot_id: slotId },
@@ -425,8 +425,33 @@ class ReservationDAO {
                 reservation_requirement: { select: { allergies: true, description: true }, orderBy: REQUIREMENTS_ORDER }
             }
         });
-        
+
         return reservations;
+    }
+
+    static async deleteReservation(reservationId, userId) {
+        return prisma.$transaction(async tx => {
+            const reservation = await tx.reservation.findFirst({
+                where: { reservation_id: reservationId, user_id: userId },
+                include: { slot: true }
+            });
+
+            if (!reservation) {
+                throw new ReservationError('NOT_FOUND', 'Reservation not found');
+            }
+
+            if (reservation.slot.date_time_start.getTime() <= Date.now()) {
+                throw new ReservationError('TOO_LATE', 'Cannot delete a reservation already started or in the past');
+            }
+
+            // No need to delete reservation_requirement rows explicitly, as they are set to cascade on delete in the schema.
+            await tx.reservation_table.deleteMany({
+                where: { reservation_id: reservationId }
+            });
+            await tx.reservation.delete({
+                where: { reservation_id: reservationId }
+            });
+        });
     }
 }
 
