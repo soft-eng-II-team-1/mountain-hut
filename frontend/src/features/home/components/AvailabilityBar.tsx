@@ -190,43 +190,49 @@ export default function AvailabilityBar() {
 
           <label className={labelClass}>
             Meal
-            <select
-              value={meal ?? ""}
-              onChange={(e) => setChosenMeal(e.target.value as Meal)}
-              disabled={meals.length === 0}
-              className={`${fieldClass} cursor-pointer`}
-            >
-              {meals.length === 0 ? (
-                <option value="">{loading ? "Loading…" : "—"}</option>
-              ) : (
-                meals.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))
-              )}
-            </select>
+            <div className="relative">
+              <select
+                value={meal ?? ""}
+                onChange={(e) => setChosenMeal(e.target.value as Meal)}
+                disabled={meals.length === 0}
+                className={`${fieldClass} peer cursor-pointer appearance-none pr-9`}
+              >
+                {meals.length === 0 ? (
+                  <option value="">{loading ? "Loading…" : "—"}</option>
+                ) : (
+                  meals.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))
+                )}
+              </select>
+              <SelectChevron />
+            </div>
           </label>
 
           <label className={labelClass}>
             Time Slot
-            <select
-              value={slot?.slot_id ?? ""}
-              onChange={(e) => setChosenSlotId(e.target.value)}
-              disabled={mealSlots.length === 0}
-              className={`${fieldClass} cursor-pointer`}
-            >
-              {mealSlots.length === 0 ? (
-                <option value="">{loading ? "Loading…" : "—"}</option>
-              ) : (
-                mealSlots.map((s) => (
-                  <option key={s.slot_id} value={s.slot_id}>
-                    {formatTime(s.date_time_start)} -{" "}
-                    {formatTime(s.date_time_end)}
-                  </option>
-                ))
-              )}
-            </select>
+            <div className="relative">
+              <select
+                value={slot?.slot_id ?? ""}
+                onChange={(e) => setChosenSlotId(e.target.value)}
+                disabled={mealSlots.length === 0}
+                className={`${fieldClass} peer cursor-pointer appearance-none pr-9`}
+              >
+                {mealSlots.length === 0 ? (
+                  <option value="">{loading ? "Loading…" : "—"}</option>
+                ) : (
+                  mealSlots.map((s) => (
+                    <option key={s.slot_id} value={s.slot_id}>
+                      {formatTime(s.date_time_start)} -{" "}
+                      {formatTime(s.date_time_end)}
+                    </option>
+                  ))
+                )}
+              </select>
+              <SelectChevron />
+            </div>
           </label>
 
           <button
@@ -290,6 +296,25 @@ export default function AvailabilityBar() {
           </div>
         ))}
     </div>
+  );
+}
+
+function SelectChevron() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      className="pointer-events-none absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 text-[#23404d] peer-disabled:text-gray-400"
+    >
+      <path
+        d="M4 6l4 4 4-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.75"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 
