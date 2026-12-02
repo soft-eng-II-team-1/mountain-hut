@@ -1,0 +1,55 @@
+import express from 'express';
+
+import { body } from 'express-validator';
+import validateRequest from '../middlewares/validateParams.js';
+
+import HikeDAO, { HikeError } from '../dao/HikeDAO.js';
+import { isHiker } from '../middlewares/auth.js';
+
+const router = express.Router();
+const hikeDao = new HikeDAO();
+
+const isZonedDateTime = (value) =>
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+
+const hikePostRules = [
+    body('destination').isString().trim().notEmpty().withMessage('destination must be a string'),
+    body('route').isString().trim().notEmpty().withMessage('route must be a string'),
+    body('waypoints').isArray().withMessage('waypoints must be an array'),
+    body('waypoints.*').isString().trim().withMessage('each waypoint must be a string'),
+    body('date_time_start').isISO8601({ strict: true, strictSeparator: true }).withMessage('date_time_start must be a valid ISO 8601 date-time')
+        .bail().custom(isZonedDateTime).withMessage('date_time_start must include a time and timezone')
+        .bail().custom((value) => {
+            const now = new Date();
+            return new Date(value) > now;
+        }).withMessage('date_time_start must be in the future'),
+    body('date_time_end').isISO8601({ strict: true, strictSeparator: true }).withMessage('date_time_end must be a valid ISO 8601 date-time')
+        .bail().custom(isZonedDateTime).withMessage('date_time_end must include a time and timezone')
+        .bail().custom((value) => {
+            const now = new Date();
+            return new Date(value) > now;
+        }).withMessage('date_time_end must be in the future')
+        .bail().custom((value, { req }) => {
+            const start = new Date(req.body.date_time_start);
+            return Number.isNaN(start.getTime()) || new Date(value) > start;
+        }).withMessage('date_time_end must be after date_time_start'),
+];
+
+// POST /api/hikes
+// As a hiker I want to register my planned hike before departure So that the hut has information that can be used if I do not return as expected
+router.post('/', isHiker, hikePostRules, validateRequest, async (req, res, next) => {
+    try {
+        const { user_id } = req.user;
+        const { destination, route, waypoints, date_time_start, date_time_end } = req.body;
+
+        const hike = await hikeDao.createHike(user_id, destination, route, waypoints, date_time_start, date_time_end);
+        return res.status(201).json(hike);
+    } catch (err) {
+        if (err instanceof HikeError) {
+            return res.status(409).json({ error: err.message });
+        }
+        return next(err);
+    }
+});
+
+export default router;
