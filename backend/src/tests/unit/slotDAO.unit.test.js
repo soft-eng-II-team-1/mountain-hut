@@ -69,6 +69,8 @@ describe('SlotDAO.getSlots', () => {
                 { table_id: 'id-T10', number: 'T10', seats: 2 },
             ],
             total_seats: 12,
+            menu: null,
+            menu_blocks: []
         }]);
     });
 
