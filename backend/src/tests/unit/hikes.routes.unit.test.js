@@ -3,7 +3,7 @@ import { jest } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 
-const daoMock = { createHike: jest.fn() };
+const daoMock = { createHike: jest.fn(), getPopularHikes: jest.fn() };
 class HikeError extends Error {
     constructor(code, message) { super(message); this.code = code; }
 }
@@ -102,5 +102,26 @@ describe('POST /api/hikes - route unit tests', () => {
         const response = await post(body()).expect(500);
 
         expect(response.body).toEqual({ error: 'Internal server error' });
+    });
+});
+
+describe('GET /api/hikes/popular - route unit tests', () => {
+    it('returns the popular hikes', async () => {
+        const rows = [{ popular_hike_id: 'p1', destination: 'Monviso', route: 'r', waypoints: ['Lake'] }];
+        daoMock.getPopularHikes.mockResolvedValue(rows);
+
+        const response = await request(app).get('/api/hikes/popular').expect(200);
+        expect(response.body).toEqual(rows);
+    });
+
+    it('returns an empty array when there are no popular hikes', async () => {
+        daoMock.getPopularHikes.mockResolvedValue([]);
+        const response = await request(app).get('/api/hikes/popular').expect(200);
+        expect(response.body).toEqual([]);
+    });
+
+    it('passes unexpected failures to the error handler', async () => {
+        daoMock.getPopularHikes.mockRejectedValue(new Error('Database unavailable'));
+        await request(app).get('/api/hikes/popular').expect(500);
     });
 });

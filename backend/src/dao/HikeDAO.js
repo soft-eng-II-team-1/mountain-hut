@@ -47,6 +47,12 @@ class HikeDAO {
             });
         }, concurrentUpdate);
     }
+
+    async getPopularHikes() {
+        return prisma.popular_hike.findMany({
+            orderBy: { destination: 'asc' },
+        });
+    }
 }
 
 export default HikeDAO;

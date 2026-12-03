@@ -40,6 +40,8 @@ const loginAs = async (key) => {
 const hikesOf = (key) => prisma.hike.findMany({ where: { hiker_id: users[key].user_id } });
 const removeTestHikes = () => prisma.hike.deleteMany({ where: { hiker_id: { in: userIds() } } });
 
+const popularIds = [crypto.randomUUID(), crypto.randomUUID()];
+
 beforeAll(async () => {
     const userDao = new UserDAO();
     for (const [key, role] of [['anna', 'hiker'], ['bruno', 'hiker'], ['employee', 'employee'], ['warden', 'warden']]) {
@@ -48,6 +50,11 @@ beforeAll(async () => {
             email: `${key}.hikes.${runId}@test.it`, password: 'password123',
         });
     }
+
+    await prisma.popular_hike.createMany({ data: [
+        { popular_hike_id: popularIds[0], destination: `Test A ${runId}`, route: 'Route A', waypoints: ['Lake'] },
+        { popular_hike_id: popularIds[1], destination: `Test B ${runId}`, route: 'Route B', waypoints: [] },
+    ] });
 });
 
 // Only this suite's users and hikes are touched. Each test starts with no hikes.
@@ -57,6 +64,7 @@ afterEach(async () => {
 
 afterAll(async () => {
     try {
+        await prisma.popular_hike.deleteMany({ where: { popular_hike_id: { in: popularIds } } });
         await removeTestHikes();
         await prisma.user.deleteMany({ where: { user_id: { in: userIds() } } });
     } finally {
@@ -161,5 +169,26 @@ describe('MH-20 - register a hike', () => {
         await agent.post('/api/hikes').send(body()).expect(403);
 
         expect(await prisma.hike.count({ where: { hiker_id: { in: userIds() } } })).toBe(0);
+    });
+});
+
+describe('MH-20 - popular hikes', () => {
+    it('lists the popular hikes to a logged-in hiker', async () => {
+        const agent = await loginAs('anna');
+        const response = await agent.get('/api/hikes/popular').expect(200);
+
+        expect(response.body).toEqual(expect.arrayContaining([
+            { popular_hike_id: popularIds[0], destination: `Test A ${runId}`, route: 'Route A', waypoints: ['Lake'] },
+            { popular_hike_id: popularIds[1], destination: `Test B ${runId}`, route: 'Route B', waypoints: [] },
+        ]));
+    });
+
+    it('requires login', async () => {
+        await request(app).get('/api/hikes/popular').expect(401);
+    });
+
+    it.each(['employee', 'warden'])('is not available to a %s', async (role) => {
+        const agent = await loginAs(role);
+        await agent.get('/api/hikes/popular').expect(403);
     });
 });

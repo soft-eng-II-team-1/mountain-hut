@@ -52,4 +52,15 @@ router.post('/', isHiker, hikePostRules, validateRequest, async (req, res, next)
     }
 });
 
+// GET /api/hikes/popular
+// Predefined/popular hikes the hiker can pick from when registering a hike
+router.get('/popular', isHiker, async (req, res, next) => {
+    try {
+        const popularHikes = await hikeDao.getPopularHikes();
+        return res.status(200).json(popularHikes);
+    } catch (err) {
+        return next(err);
+    }
+});
+
 export default router;

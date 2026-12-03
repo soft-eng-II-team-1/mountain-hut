@@ -2,7 +2,7 @@
 import { jest } from '@jest/globals';
 
 const tx = { hike: { findFirst: jest.fn(), create: jest.fn() } };
-const prismaMock = { $transaction: jest.fn() };
+const prismaMock = { $transaction: jest.fn(), popular_hike: { findMany: jest.fn() } };
 jest.unstable_mockModule('../../../prisma.client.ts', () => ({ prisma: prismaMock }));
 
 const { default: HikeDAO } = await import('../../dao/HikeDAO.js');
@@ -61,5 +61,15 @@ describe('HikeDAO.createHike', () => {
         await expect(create()).rejects.toMatchObject({ code: 'HIKE_OVERLAP' });
 
         expect(tx.hike.create).not.toHaveBeenCalled();
+    });
+});
+
+describe('HikeDAO.getPopularHikes', () => {
+    it('returns the popular hikes ordered by destination', async () => {
+        const rows = [{ popular_hike_id: 'p1', destination: 'Monviso', route: 'r', waypoints: [] }];
+        prismaMock.popular_hike.findMany.mockResolvedValue(rows);
+
+        await expect(dao.getPopularHikes()).resolves.toEqual(rows);
+        expect(prismaMock.popular_hike.findMany).toHaveBeenCalledWith({ orderBy: { destination: 'asc' } });
     });
 });
