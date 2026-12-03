@@ -1,9 +1,8 @@
-// MH-20: real route and validators, with the DAO and login session replaced.
 import { jest } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 
-const daoMock = { createHike: jest.fn(), getPopularHikes: jest.fn() };
+const daoMock = { createHike: jest.fn(), getPopularHikes: jest.fn(), getActiveHikes: jest.fn() };
 class HikeError extends Error {
     constructor(code, message) { super(message); this.code = code; }
 }
@@ -18,8 +17,9 @@ const app = express();
 app.use(express.json());
 // Authentication is exercised with real sessions in the integration suite.
 app.use((req, res, next) => {
-    req.isAuthenticated = () => true;
-    req.user = { user_id: USER_ID, role: 'hiker' };
+    const role = req.get('x-test-role') ?? 'hiker';
+    req.isAuthenticated = () => role !== 'none';
+    req.user = role !== 'none' ? { user_id: USER_ID, role } : undefined;
     next();
 });
 app.use('/api/hikes', hikeRoutes);
@@ -35,8 +35,29 @@ const body = () => ({
 });
 const post = (payload) => request(app).post('/api/hikes').send(payload);
 
+const activeHike = {
+  hike_id: "hike-1",
+  destination: "Rifugio Quintino Sella",
+  route: "via the Chiaretto lake",
+  waypoints: ["Viso Mozzo"],
+  date_time_start: "2026-11-29T08:00:00.000Z",
+  date_time_end: "2026-11-29T16:00:00.000Z",
+  hiker: {
+    user_id: "hiker-1",
+    name: "Mario",
+    surname: "Rossi",
+    email: "mario.rossi@test.it",
+    phone: "+39 3331234567",
+    emergency_contact: null,
+  },
+};
+
+const getActive = (role = 'none') => request(app).get('/api/hikes/active').set('x-test-role', role);
+
 beforeEach(() => {
     jest.resetAllMocks();
+    daoMock.getActiveHikes.mockResolvedValue([activeHike]);
+
 });
 
 describe('POST /api/hikes - route unit tests', () => {
@@ -124,4 +145,41 @@ describe('GET /api/hikes/popular - route unit tests', () => {
         daoMock.getPopularHikes.mockRejectedValue(new Error('Database unavailable'));
         await request(app).get('/api/hikes/popular').expect(500);
     });
+});  
+
+describe("GET /api/hikes/active", () => {
+  it("responds 200 with the active hikes to an employee", async () => {
+    const res = await getActive("employee").expect(200);
+
+    expect(res.body).toEqual([activeHike]);
+    expect(daoMock.getActiveHikes).toHaveBeenCalledTimes(1);
+  });
+
+  it("responds 200 with an empty array when nobody is on a hike", async () => {
+    daoMock.getActiveHikes.mockResolvedValue([]);
+
+    const res = await getActive("employee").expect(200);
+
+    expect(res.body).toEqual([]);
+  });
+
+  it("responds 401 if not logged in", async () => {
+    await getActive().expect(401);
+
+    expect(daoMock.getActiveHikes).not.toHaveBeenCalled();
+  });
+
+  it.each(["hiker", "warden"])("responds 403 to a %s", async (role) => {
+    await getActive(role).expect(403);
+
+    expect(daoMock.getActiveHikes).not.toHaveBeenCalled();
+  });
+
+  it("responds 500 when the DAO throws", async () => {
+    daoMock.getActiveHikes.mockRejectedValue(new Error("DB down"));
+
+    const res = await getActive("employee").expect(500);
+
+    expect(res.body).toEqual({error: "Internal server error"});
+  });
 });

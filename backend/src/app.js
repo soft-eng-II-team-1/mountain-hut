@@ -109,6 +109,7 @@ app.use('/api/slots', slotRoutes);
 
 app.use('/api/hikers', hikerRoutes);
 
+// MH-21: GET /api/hikes/active
 app.use('/api/hikes', hikeRoutes);
 
 if (process.env.SERVE_FRONTEND === 'true') {

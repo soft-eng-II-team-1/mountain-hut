@@ -4,7 +4,7 @@ import { body } from 'express-validator';
 import validateRequest from '../middlewares/validateParams.js';
 
 import HikeDAO, { HikeError } from '../dao/HikeDAO.js';
-import { isHiker } from '../middlewares/auth.js';
+import { isHiker, isEmployee } from '../middlewares/auth.js';
 
 const router = express.Router();
 const hikeDao = new HikeDAO();
@@ -58,6 +58,19 @@ router.get('/popular', isHiker, async (req, res, next) => {
     try {
         const popularHikes = await hikeDao.getPopularHikes();
         return res.status(200).json(popularHikes);
+    } catch (err) {
+        return next(err);
+    }
+});
+      
+      
+// GET /api/hikes/active
+//MH-21: an employee sees all the hikers currently on a hike (started and completed = false),
+//with destination, route, intermediate passage points and expected return time (date_time_end)
+router.get('/active', isEmployee, async (req, res, next) => {
+    try {
+        const hikes = await hikeDao.getActiveHikes();
+        return res.status(200).json(hikes);
     } catch (err) {
         return next(err);
     }
