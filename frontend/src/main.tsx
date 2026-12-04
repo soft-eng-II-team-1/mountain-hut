@@ -16,6 +16,8 @@ import ProfileIndexRedirect from "./features/profile/components/ProfileIndexRedi
 import MyBookingsPage from "./features/profile/pages/MyBookingsPage";
 import ReservationDetailsPage from "./features/profile/pages/ReservationDetailsPage";
 import EditBookingPage from "./features/profile/pages/EditBookingPage";
+import MyHikesPage from "./features/profile/pages/MyHikesPage";
+import RegisterHikePage from "./features/hikes/pages/RegisterHikePage";
 import AdminLayout from "./features/admin/components/AdminLayout";
 import TableManagementPage from "./features/tables/pages/TableManagementPage";
 import TimeSlotManagementPage from "./features/admin/pages/TimeSlotManagementPage";
@@ -51,6 +53,8 @@ const router = createBrowserRouter([
                 path: "book/requirements",
                 element: <PartyRequirementsPage />,
               },
+              // register a planned hike before departure
+              {path: "hikes", element: <RegisterHikePage />},
             ],
           },
         ],
@@ -76,6 +80,7 @@ const router = createBrowserRouter([
                     path: "bookings/:reservationId/edit",
                     element: <EditBookingPage />,
                   },
+                  {path: "hikes", element: <MyHikesPage />},
                 ],
               },
             ],
