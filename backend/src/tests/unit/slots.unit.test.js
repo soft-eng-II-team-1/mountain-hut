@@ -117,7 +117,7 @@ describe('GET /api/slots/:slotId', () => {
     it('returns the slot', async () => {
         slotDaoMock.getSlotById.mockResolvedValue(slot);
 
-        const res = await request(app).get(`/api/slots/${SLOT_ID}`).set('x-test-role', 'employee').expect(200);
+        const res = await request(app).get(`/api/slots/${SLOT_ID}`).expect(200);
 
         expect(res.body).toEqual(slot);
         expect(slotDaoMock.getSlotById).toHaveBeenCalledWith(SLOT_ID);
@@ -126,13 +126,13 @@ describe('GET /api/slots/:slotId', () => {
     it('responds 404 if the slot does not exist', async () => {
         slotDaoMock.getSlotById.mockRejectedValue(new SlotError('SLOT_NOT_FOUND', 'Slot not found'));
 
-        const res = await request(app).get(`/api/slots/${SLOT_ID}`).set('x-test-role', 'employee').expect(404);
+        const res = await request(app).get(`/api/slots/${SLOT_ID}`).expect(404);
 
         expect(res.body).toEqual({ error: 'Slot not found' });
     });
 
     it('responds 422 if the id is not a UUID', async () => {
-        await request(app).get('/api/slots/abc').set('x-test-role', 'employee').expect(422);
+        await request(app).get('/api/slots/abc').expect(422);
 
         expect(slotDaoMock.getSlotById).not.toHaveBeenCalled();
     });
