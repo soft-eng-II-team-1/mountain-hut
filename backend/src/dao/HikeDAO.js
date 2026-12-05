@@ -58,6 +58,7 @@ class HikeDAO {
                     hiker_id: hikerId,
                     date_time_start: { lt: end },
                     date_time_end: { gt: start },
+                    completed: false,
                 },
                 select: { hike_id: true },
             });

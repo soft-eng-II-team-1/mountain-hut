@@ -83,6 +83,7 @@ describe('HikeDAO.createHike', () => {
                 hiker_id: HIKER_ID,
                 date_time_start: { lt: END },
                 date_time_end: { gt: START },
+                completed: false,
             },
             select: { hike_id: true },
         });
