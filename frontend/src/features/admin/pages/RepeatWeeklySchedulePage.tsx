@@ -63,6 +63,12 @@ export default function RepeatWeeklySchedulePage() {
   const handleCopy = async () => {
     setBusy(true);
     try {
+      // nothing to copy: one clear error instead of one per target week
+      if ((await getSlots(source.start, source.end)).length === 0) {
+        toast.error(`${source.label} has no slots to copy.`);
+        setBusy(false);
+        return;
+      }
       const withSlots = await Promise.all(
         chosen.map(async (w) => ((await getSlots(w.start, w.end)).length > 0 ? w : null)),
       );
