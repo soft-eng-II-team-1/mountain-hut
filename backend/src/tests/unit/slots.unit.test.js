@@ -5,6 +5,7 @@ import request from 'supertest';
 // SlotDAO mock: the router creates its DAO with "new SlotDAO()", which returns this object
 const slotDaoMock = {
     getSlots: jest.fn(),
+    getAvailableSlots: jest.fn(),
     getSlotById: jest.fn(),
     createSlot: jest.fn(),
     updateSlot: jest.fn(),
@@ -108,6 +109,58 @@ describe('GET /api/slots', () => {
         slotDaoMock.getSlots.mockRejectedValue(new Error('DB down'));
 
         const res = await request(app).get('/api/slots').set('x-test-role', 'employee').expect(500);
+
+        expect(res.body).toEqual({ error: 'Internal server error' });
+    });
+});
+
+describe('GET /api/slots/available', () => {
+    const validQuery = {
+        partySize: '3',
+        from: '2030-07-01T10:00:00.000Z',
+        to: '2030-07-01T18:00:00.000Z',
+    };
+
+    it('returns available slots and passes converted query values to the DAO', async () => {
+        const availableSlots = [{
+            slot_id: SLOT_ID,
+            date_time_start: '2030-07-01T12:00:00.000Z',
+            date_time_end: '2030-07-01T13:00:00.000Z',
+            free_seats: 4,
+        }];
+        slotDaoMock.getAvailableSlots.mockResolvedValue(availableSlots);
+
+        const res = await request(app).get('/api/slots/available').query(validQuery).expect(200);
+
+        expect(res.body).toEqual(availableSlots);
+        expect(slotDaoMock.getAvailableSlots).toHaveBeenCalledWith({
+            partySize: 3,
+            from: new Date(validQuery.from),
+            to: new Date(validQuery.to),
+        });
+    });
+
+    it('responds 422 if required query parameters are missing', async () => {
+        await request(app).get('/api/slots/available').expect(422);
+
+        expect(slotDaoMock.getAvailableSlots).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['partySize is not an integer', { partySize: 'two' }],
+        ['partySize is not positive', { partySize: '0' }],
+        ['from is not a date', { from: 'tomorrow' }],
+        ['to is not after from', { to: validQuery.from }],
+    ])('responds 422 when %s', async (_case, override) => {
+        await request(app).get('/api/slots/available').query({ ...validQuery, ...override }).expect(422);
+
+        expect(slotDaoMock.getAvailableSlots).not.toHaveBeenCalled();
+    });
+
+    it('responds 500 if the DAO fails', async () => {
+        slotDaoMock.getAvailableSlots.mockRejectedValue(new Error('DB down'));
+
+        const res = await request(app).get('/api/slots/available').query(validQuery).expect(500);
 
         expect(res.body).toEqual({ error: 'Internal server error' });
     });

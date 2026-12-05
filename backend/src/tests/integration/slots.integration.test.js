@@ -210,6 +210,47 @@ describe('GET /api/slots', () => {
     });
 });
 
+describe('GET /api/slots/available', () => {
+    let partiallyAvailableSlotId;
+
+    beforeAll(async () => {
+        const employeeAgent = await loginAs(employee);
+        const fullyReserved = await employeeAgent.post('/api/slots')
+            .send(slotBody(at(8, 12), at(8, 13), ['A'])).expect(201);
+        const partiallyAvailable = await employeeAgent.post('/api/slots')
+            .send(slotBody(at(8, 14), at(8, 15), ['C'])).expect(201);
+        await employeeAgent.post('/api/slots')
+            .send(slotBody(at(9, 12), at(9, 13), ['D'])).expect(201);
+
+        partiallyAvailableSlotId = partiallyAvailable.body.slot_id;
+
+        const hikerAgent = await loginAs(hiker);
+        await hikerAgent.post(`/api/slots/${fullyReserved.body.slot_id}/reservations`)
+            .send({ people: 4 }).expect(201);
+        await hikerAgent.post(`/api/slots/${partiallyAvailableSlotId}/reservations`)
+            .send({ people: 2 }).expect(201);
+    });
+
+    it('returns only slots in the requested period with enough unreserved seats', async () => {
+        const res = await request(app)
+            .get(`/api/slots/available?partySize=3&from=${at(8, 0)}&to=${at(9, 0)}`)
+            .expect(200);
+
+        expect(res.body).toEqual([{
+            slot_id: partiallyAvailableSlotId,
+            date_time_start: at(8, 14),
+            date_time_end: at(8, 15),
+            free_seats: 4,
+        }]);
+    });
+
+    it('responds 422 if the party size is not a positive integer', async () => {
+        await request(app)
+            .get(`/api/slots/available?partySize=0&from=${at(8, 0)}&to=${at(9, 0)}`)
+            .expect(422);
+    });
+});
+
 describe('PUT /api/slots/:slotId', () => {
     let slotId;
 

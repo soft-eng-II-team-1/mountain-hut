@@ -101,6 +101,83 @@ describe('SlotDAO.getSlotById', () => {
     });
 });
 
+describe('SlotDAO.getAvailableSlots', () => {
+    const now = new Date('2030-07-01T08:00:00Z');
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('filters slots by free seats and returns the available-seat count', async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        prismaMock.slot.findMany.mockResolvedValue([
+            {
+                slot_id: 'available-slot',
+                date_time_start: new Date('2030-07-01T12:00:00Z'),
+                date_time_end: new Date('2030-07-01T13:00:00Z'),
+                slot_table: [{ table: { seats: 4 } }, { table: { seats: 4 } }],
+                reservation: [{ reservation_table: [{ seats_reserved: 3 }] }],
+            },
+            {
+                slot_id: 'too-small-slot',
+                date_time_start: new Date('2030-07-01T14:00:00Z'),
+                date_time_end: new Date('2030-07-01T15:00:00Z'),
+                slot_table: [{ table: { seats: 6 } }],
+                reservation: [{ reservation_table: [{ seats_reserved: 3 }] }],
+            },
+        ]);
+
+        const slots = await slotDao.getAvailableSlots({ partySize: 4 });
+
+        expect(slots).toEqual([{
+            slot_id: 'available-slot',
+            date_time_start: new Date('2030-07-01T12:00:00Z'),
+            date_time_end: new Date('2030-07-01T13:00:00Z'),
+            free_seats: 5,
+        }]);
+        expect(prismaMock.slot.findMany).toHaveBeenCalledWith({
+            where: { date_time_start: { gt: new Date('2030-07-01T10:00:00Z') } },
+            include: {
+                slot_table: { include: { table: true } },
+                reservation: { include: { reservation_table: true } },
+            },
+            orderBy: { date_time_start: 'asc' },
+        });
+    });
+
+    it('uses the later of the two-hour threshold and from, and applies to as an exclusive bound', async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        prismaMock.slot.findMany.mockResolvedValue([]);
+        const from = new Date('2030-07-01T11:00:00Z');
+        const to = new Date('2030-07-01T18:00:00Z');
+
+        await slotDao.getAvailableSlots({ from, to });
+
+        expect(prismaMock.slot.findMany.mock.calls[0][0].where).toEqual({
+            date_time_start: { gt: from, lt: to },
+        });
+    });
+
+    it('uses the two-hour threshold when from is earlier and defaults partySize to one', async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        prismaMock.slot.findMany.mockResolvedValue([{
+            slot_id: SLOT_ID,
+            date_time_start: new Date('2030-07-01T11:00:00Z'),
+            date_time_end: END,
+            slot_table: [{ table: { seats: 1 } }],
+            reservation: [],
+        }]);
+
+        const slots = await slotDao.getAvailableSlots({ from: new Date('2030-07-01T09:00:00Z') });
+
+        expect(prismaMock.slot.findMany.mock.calls[0][0].where).toEqual({
+            date_time_start: { gt: new Date('2030-07-01T10:00:00Z') },
+        });
+        expect(slots).toHaveLength(1);
+        expect(slots[0].free_seats).toBe(1);
+    });
+});
+
 describe('SlotDAO.createSlot', () => {
     it('creates the slot and links its tables', async () => {
         setupValidSlot(2);
