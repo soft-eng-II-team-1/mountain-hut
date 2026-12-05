@@ -2,7 +2,10 @@ import { jest } from '@jest/globals';
 import express from 'express';
 import request from 'supertest';
 
-const daoMock = { createHike: jest.fn(), getPopularHikes: jest.fn(), getActiveHikes: jest.fn() };
+const daoMock = {
+    createHike: jest.fn(), getPopularHikes: jest.fn(), getActiveHikes: jest.fn(),
+    getCurrentHike: jest.fn(), completeHike: jest.fn(),
+};
 class HikeError extends Error {
     constructor(code, message) { super(message); this.code = code; }
 }
@@ -52,12 +55,35 @@ const activeHike = {
   },
 };
 
+const HIKE_ID = "11111111-1111-4111-8111-111111111111";
+
+const ownHike = {
+  hike_id: HIKE_ID,
+  destination: "Rifugio Quintino Sella",
+  route: "via the Chiaretto lake",
+  waypoints: ["Viso Mozzo"],
+  date_time_start: "2026-12-01T08:00:00.000Z",
+  date_time_end: "2026-12-01T16:00:00.000Z",
+  completed: false,
+  started: true,
+};
+
+const completedHike = {
+  ...ownHike,
+  completed: true,
+  cancelled: false,
+};
+
 const getActive = (role = 'none') => request(app).get('/api/hikes/active').set('x-test-role', role);
+const getCurrent = (role = 'none') => request(app).get('/api/hikes/current').set('x-test-role', role);
+const complete = (hikeId = HIKE_ID, role = 'hiker') =>
+    request(app).patch(`/api/hikes/${hikeId}/complete`).set('x-test-role', role);
 
 beforeEach(() => {
     jest.resetAllMocks();
     daoMock.getActiveHikes.mockResolvedValue([activeHike]);
-
+    daoMock.getCurrentHike.mockResolvedValue(ownHike);
+    daoMock.completeHike.mockResolvedValue(completedHike);
 });
 
 describe('POST /api/hikes - route unit tests', () => {
@@ -179,6 +205,105 @@ describe("GET /api/hikes/active", () => {
     daoMock.getActiveHikes.mockRejectedValue(new Error("DB down"));
 
     const res = await getActive("employee").expect(500);
+
+    expect(res.body).toEqual({error: "Internal server error"});
+  });
+});
+
+describe("GET /api/hikes/current", () => {
+  it("responds 200 with the current hike to a hiker", async () => {
+    const res = await getCurrent("hiker").expect(200);
+
+    expect(res.body).toEqual(ownHike);
+    expect(daoMock.getCurrentHike).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it("responds 200 with null when the hiker has no current hike", async () => {
+    daoMock.getCurrentHike.mockResolvedValue(null);
+
+    const res = await getCurrent("hiker").expect(200);
+
+    expect(res.body).toBeNull();
+  });
+
+  it("responds 401 if not logged in", async () => {
+    await getCurrent().expect(401);
+
+    expect(daoMock.getCurrentHike).not.toHaveBeenCalled();
+  });
+
+  it.each(["employee", "warden"])("responds 403 to a %s", async (role) => {
+    await getCurrent(role).expect(403);
+
+    expect(daoMock.getCurrentHike).not.toHaveBeenCalled();
+  });
+
+  it("responds 500 when the DAO throws", async () => {
+    daoMock.getCurrentHike.mockRejectedValue(new Error("DB down"));
+
+    const res = await getCurrent("hiker").expect(500);
+
+    expect(res.body).toEqual({error: "Internal server error"});
+  });
+});
+
+describe("PATCH /api/hikes/:hikeId/complete", () => {
+  it("responds 200 and confirms safe arrival on a started hike", async () => {
+    const res = await complete().expect(200);
+
+    expect(res.body).toEqual(completedHike);
+    expect(daoMock.completeHike).toHaveBeenCalledWith(HIKE_ID, USER_ID);
+  });
+
+  it("responds 200 with cancelled: true when completed before start", async () => {
+    const cancelledHike = {...ownHike, completed: true, started: false, cancelled: true};
+    daoMock.completeHike.mockResolvedValue(cancelledHike);
+
+    const res = await complete().expect(200);
+
+    expect(res.body).toEqual(cancelledHike);
+  });
+
+  it("takes the hiker from the session and ignores the body", async () => {
+    await complete().send({hiker_id: "other", user_id: "other"}).expect(200);
+
+    expect(daoMock.completeHike).toHaveBeenCalledWith(HIKE_ID, USER_ID);
+  });
+
+  it("responds 401 if not logged in", async () => {
+    await complete(HIKE_ID, 'none').expect(401);
+
+    expect(daoMock.completeHike).not.toHaveBeenCalled();
+  });
+
+  it.each(["employee", "warden"])("responds 403 to a %s", async (role) => {
+    await complete(HIKE_ID, role).expect(403);
+
+    expect(daoMock.completeHike).not.toHaveBeenCalled();
+  });
+
+  it.each(["abc", "42", `${HIKE_ID}0`])("responds 422 if hikeId is not a valid UUID (%s)", async (id) => {
+    const res = await complete(id).expect(422);
+
+    expect(res.body.error).toContain("hikeId must be a valid UUID");
+    expect(daoMock.completeHike).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["NOT_FOUND", 404, "Hike not found"],
+    ["ALREADY_COMPLETED", 409, "Hike already completed"],
+  ])("maps %s to status %i", async (code, status, message) => {
+    daoMock.completeHike.mockRejectedValue(new HikeError(code, message));
+
+    const res = await complete().expect(status);
+
+    expect(res.body).toEqual({error: message});
+  });
+
+  it("responds 500 when the DAO throws", async () => {
+    daoMock.completeHike.mockRejectedValue(new Error("DB down"));
+
+    const res = await complete().expect(500);
 
     expect(res.body).toEqual({error: "Internal server error"});
   });

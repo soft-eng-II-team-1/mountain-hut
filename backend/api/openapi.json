@@ -1017,6 +1017,93 @@
           }
         }
       }
+    },
+    "/api/hikes/current": {
+      "get": {
+        "summary": "Current hike of the logged hiker (hiker only)",
+        "description": "MH-22. Returns the first hike (by start time) of the logged hiker not completed yet (completed = false). It can be already started or planned for later, so that it can also be cancelled. If the hiker has no current hike, the response is null.",
+        "responses": {
+          "200": {
+            "description": "Current hike, or null if the hiker has none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/OwnHike"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/hikes/{hike_id}/complete": {
+      "patch": {
+        "summary": "Confirm safe arrival (hiker only)",
+        "description": "MH-22. Marks an own hike as completed (completed = true), so the hut knows no follow-up action is required. A hike not started yet can be completed too: it means it has been cancelled (cancelled = true in the response).",
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hike completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompletedHike"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Hike not found (or belonging to another hiker)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Hike already completed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1656,6 +1743,66 @@
             "$ref": "#/components/schemas/HikeHiker"
           }
         }
+      },
+      "OwnHike": {
+        "type": "object",
+        "description": "A hike of the logged hiker",
+        "properties": {
+          "hike_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination": {
+            "type": "string",
+            "example": "Monviso"
+          },
+          "route": {
+            "type": "string",
+            "example": "via the Chiaretto lake"
+          },
+          "waypoints": {
+            "type": "array",
+            "description": "Intermediate passage points, possibly empty",
+            "items": {
+              "type": "string"
+            },
+            "example": [
+              "Viso Mozzo"
+            ]
+          },
+          "date_time_start": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "date_time_end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Expected return time"
+          },
+          "completed": {
+            "type": "boolean"
+          },
+          "started": {
+            "type": "boolean",
+            "description": "true if date_time_start is not in the future"
+          }
+        }
+      },
+      "CompletedHike": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OwnHike"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "cancelled": {
+                "type": "boolean",
+                "description": "true if the hike was completed before it started, i.e. it has been cancelled"
+              }
+            }
+          }
+        ]
       }
     },
     "responses": {

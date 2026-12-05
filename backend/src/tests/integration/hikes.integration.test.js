@@ -1,4 +1,3 @@
-
 // Set DATABASE_URL to the dedicated test database before running this suite.
 import { jest } from '@jest/globals';
 import crypto from 'node:crypto';
@@ -82,6 +81,20 @@ const createHike = async (key, hikerKey, startsIn, endsIn, extra = {}) => {
     hikeIds[key] = hike.hike_id;
 };
 
+//hike in DB for the MH-22 tests: returns the created hike, not tracked in hikeIds (so afterEach removes it)
+const createOwnHike = (key, { start = -HOUR, end = HOUR, completed = false } = {}) => prisma.hike.create({
+    data: {
+        hike_id: crypto.randomUUID(),
+        destination: 'Rifugio Quintino Sella',
+        route: 'via the Chiaretto lake',
+        waypoints: ['Viso Mozzo', 'Lago Fiorenza'],
+        date_time_start: new Date(Date.now() + start),
+        date_time_end: new Date(Date.now() + end),
+        completed,
+        hiker_id: users[key].user_id,
+    },
+});
+
 //the DB may already contain other hikes (seed): keep only the ones created by this test
 const ownHikes = (list) => list.filter((h) => Object.values(hikeIds).includes(h.hike_id));
 const findHike = (list, key) => list.find((h) => h.hike_id === hikeIds[key]);
@@ -132,6 +145,133 @@ afterAll(async () => {
     } finally {
         await prisma.$disconnect();
     }
+});
+
+describe('GET /api/hikes/current', () => {
+    it('returns the hiker’s earliest uncompleted hike with its started state', async () => {
+        const hiker = await loginAs('anna');
+        const current = await createOwnHike('anna');
+        await createOwnHike('anna', { start: DAY, end: 2 * DAY });
+        await createOwnHike('anna', { start: -2 * DAY, end: -DAY, completed: true });
+
+        const res = await hiker.get('/api/hikes/current').expect(200);
+
+        expect(res.body).toEqual({
+            hike_id: current.hike_id,
+            destination: current.destination,
+            route: current.route,
+            waypoints: current.waypoints,
+            date_time_start: current.date_time_start.toISOString(),
+            date_time_end: current.date_time_end.toISOString(),
+            completed: false,
+            started: true,
+        });
+        expect(res.body).not.toHaveProperty('hiker_id');
+    });
+
+    it('returns null when the hiker has no uncompleted hike', async () => {
+        const hiker = await loginAs('anna');
+        await createOwnHike('anna', { completed: true });
+        await createOwnHike('bruno');
+
+        const res = await hiker.get('/api/hikes/current').expect(200);
+
+        expect(res.body).toBeNull();
+    });
+
+    it('returns a planned hike with started set to false', async () => {
+        const hiker = await loginAs('anna');
+        const planned = await createOwnHike('anna', { start: DAY, end: 2 * DAY });
+
+        const res = await hiker.get('/api/hikes/current').expect(200);
+
+        expect(res.body).toMatchObject({
+            hike_id: planned.hike_id,
+            completed: false,
+            started: false,
+        });
+    });
+
+    it('requires an authenticated hiker', async () => {
+        const employee = await loginAs('employee');
+        await request(app).get('/api/hikes/current').expect(401);
+        await employee.get('/api/hikes/current').expect(403);
+    });
+});
+
+describe('PATCH /api/hikes/:hikeId/complete', () => {
+    it('marks an ongoing hike completed and returns its updated state', async () => {
+        const hiker = await loginAs('anna');
+        const hike = await createOwnHike('anna');
+
+        const res = await hiker.patch(`/api/hikes/${hike.hike_id}/complete`).expect(200);
+
+        expect(res.body).toMatchObject({
+            hike_id: hike.hike_id,
+            completed: true,
+            started: true,
+            cancelled: false,
+        });
+        expect((await prisma.hike.findUnique({ where: { hike_id: hike.hike_id } })).completed).toBe(true);
+    });
+
+    it('completes a hike that has not started yet as a cancellation', async () => {
+        const hiker = await loginAs('anna');
+        const hike = await createOwnHike('anna', { start: DAY, end: 2 * DAY });
+
+        const res = await hiker.patch(`/api/hikes/${hike.hike_id}/complete`).expect(200);
+
+        expect(res.body).toMatchObject({
+            hike_id: hike.hike_id,
+            completed: true,
+            started: false,
+            cancelled: true,
+        });
+        expect((await prisma.hike.findUnique({ where: { hike_id: hike.hike_id } })).completed).toBe(true);
+    });
+
+    it('does not disclose or complete another hiker’s hike', async () => {
+        const hiker = await loginAs('anna');
+        const hike = await createOwnHike('bruno');
+
+        await hiker.patch(`/api/hikes/${hike.hike_id}/complete`).expect(404);
+
+        expect((await prisma.hike.findUnique({ where: { hike_id: hike.hike_id } })).completed).toBe(false);
+    });
+
+    it('returns 409 when the hike is already completed', async () => {
+        const hiker = await loginAs('anna');
+        const hike = await createOwnHike('anna', { completed: true });
+
+        const res = await hiker.patch(`/api/hikes/${hike.hike_id}/complete`).expect(409);
+
+        expect(res.body).toEqual({ error: 'Hike already completed' });
+    });
+
+    it('returns 404 when the hike does not exist', async () => {
+        const hiker = await loginAs('anna');
+        let hikeId;
+        do {
+            hikeId = crypto.randomUUID();
+        } while (await prisma.hike.findUnique({ where: { hike_id: hikeId } }));
+
+        const res = await hiker.patch(`/api/hikes/${hikeId}/complete`).expect(404);
+
+        expect(res.body).toEqual({ error: 'Hike not found' });
+    });
+
+    it('validates the hike id and requires an authenticated hiker', async () => {
+        const hiker = await loginAs('anna');
+        const employee = await loginAs('employee');
+        const hike = await createOwnHike('anna');
+
+        await request(app).patch(`/api/hikes/${hike.hike_id}/complete`).expect(401);
+        await employee.patch(`/api/hikes/${hike.hike_id}/complete`).expect(403);
+
+        const res = await hiker.patch('/api/hikes/not-a-uuid/complete').expect(422);
+        expect(res.body.error).toContain('hikeId must be a valid UUID');
+        expect((await prisma.hike.findUnique({ where: { hike_id: hike.hike_id } })).completed).toBe(false);
+    });
 });
 
 describe('MH-20 - register a hike', () => {
