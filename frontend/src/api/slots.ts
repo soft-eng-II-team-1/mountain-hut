@@ -18,3 +18,12 @@ export const updateSlot = (slotId: string, data: SlotInput) =>
 
 // All tables of the hut, to pick from when assigning them to a slot
 export const getAllTables = () => request<Table[]>("/api/tables");
+
+// MH-09: replace all the slots of the target week with a copy of the source week.
+// Weeks are given by their Monday ("YYYY-MM-DD"); the target must be a future week.
+// 409 when the target week has reservations, 422 when the source week has no slots
+export const copyWeek = (sourceWeekStart: string, targetWeekStart: string) =>
+  request<{week_start: string; slots: Slot[]}>("/api/slots/copy-week", "POST", {
+    source_week_start: sourceWeekStart,
+    target_week_start: targetWeekStart,
+  });
