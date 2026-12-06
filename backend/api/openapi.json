@@ -1644,12 +1644,12 @@
           "menu": {
             "type": "string",
             "nullable": true,
-            "description": "Menu text (null if the slot has no menu)",
+            "description": "Menu text (omitted if the slot has no menu)",
             "example": "**Dinner**\n- Starters\n  - *Polenta* with cheese\n- Dessert: _strudel_"
           },
           "menu_blocks": {
             "type": "array",
-            "description": "Parsed menu, to render it without parsing the text (empty if there is no menu)",
+            "description": "Parsed menu, to render it without parsing the text (omitted if the slot has no menu)",
             "items": {
               "$ref": "#/components/schemas/MenuBlock"
             }
