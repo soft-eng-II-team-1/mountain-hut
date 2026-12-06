@@ -20,9 +20,6 @@ import {
 } from "../lib/bookings";
 import {useReservation} from "../lib/useReservation";
 
-// DELETE /api/reservations/:id is not in the backend yet, so the Cancel button stays hidden
-const CANCEL_SUPPORTED = false;
-
 export default function ReservationDetailsPage() {
   const {reservationId} = useParams();
   const state = useReservation(reservationId);
@@ -101,16 +98,15 @@ function Details({reservation: r}: {reservation: ReservationDetails}) {
                 Edit
               </button>
             )}
-            {CANCEL_SUPPORTED && (
-              <button
-                type="button"
-                disabled={!changeable}
-                onClick={() => setConfirming(true)}
-                className={dangerButton}
-              >
-                Cancel
-              </button>
-            )}
+            {/* MH-08: cancelling follows the same 48h limit as changes */}
+            <button
+              type="button"
+              disabled={!changeable}
+              onClick={() => setConfirming(true)}
+              className={dangerButton}
+            >
+              Cancel
+            </button>
           </div>
         )}
       </div>

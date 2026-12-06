@@ -99,6 +99,6 @@ export const updateReservation = (
     data,
   );
 
-// NOTE: not in the backend yet. Cancels the booking, same 48h limit
+// MH-08: cancels a booking of the logged-in hiker; the backend refuses slots already started
 export const cancelReservation = (reservationId: string) =>
   request<void>(`/api/reservations/${reservationId}`, "DELETE");
