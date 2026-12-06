@@ -5,6 +5,11 @@ import SlotDAO, {SlotError} from "../dao/SlotDAO.js";
 import validateRequest from "../middlewares/validateParams.js";
 import {isStaff} from "../middlewares/auth.js";
 import {isMonday, weekBounds} from "../services/hutTime.js";
+import {
+  normalizeMenu,
+  parseMenu,
+  validateMenu,
+} from "../services/menuFormatter.js";
 
 const router = express.Router();
 const slotDao = new SlotDAO();
@@ -87,6 +92,29 @@ const availableSlotsRules = [
     .bail()
     .custom((value, {req}) => new Date(value) > new Date(req.query.from))
     .withMessage("to must be after from"),
+];
+
+// Body of PUT /:slotId/menu and POST /menus/preview: { menu } (see services/menuFormatter.js for the format)
+const menuBodyRules = [
+  body("menu")
+    .isString()
+    .withMessage("menu must be a string")
+    .bail()
+    .custom((value) => {
+      const errors = validateMenu(value);
+      if (errors.length > 0) {
+        throw new Error(errors.join("; "));
+      }
+      return true;
+    }),
+];
+
+const previousMenusRules = [
+  query("q").optional().isString().withMessage("q must be a string"),
+  query("limit")
+    .optional()
+    .isInt({min: 1, max: 100})
+    .withMessage("limit must be an integer between 1 and 100"),
 ];
 
 // Body of POST /copy-week: { source_week_start, target_week_start, include_menu? }
