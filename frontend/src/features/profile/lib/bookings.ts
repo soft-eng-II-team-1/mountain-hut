@@ -1,6 +1,6 @@
 import type {ReservationDetails} from "../../../types";
 
-// Changes and cancellations close 48 hours before the meal
+// Changes close 48 hours before the meal
 export const CHANGE_LIMIT_HOURS = 48;
 
 // Short code shown to the hiker; the full id is the reference in the confirmation email

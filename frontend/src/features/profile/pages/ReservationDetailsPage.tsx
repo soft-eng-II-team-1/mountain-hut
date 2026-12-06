@@ -29,8 +29,9 @@ export default function ReservationDetailsPage() {
       <PageTitle title="Reservation Details">
         <p>View, manage or cancel your reservation.</p>
         <p>
-          Changes and cancellations are allowed up to{" "}
-          <strong>{CHANGE_LIMIT_HOURS} hours</strong> before your arrival.
+          Changes are allowed up to <strong>{CHANGE_LIMIT_HOURS} hours</strong>{" "}
+          before your arrival; cancellations are allowed anytime before your
+          meal starts.
         </p>
       </PageTitle>
 
@@ -98,10 +99,9 @@ function Details({reservation: r}: {reservation: ReservationDetails}) {
                 Edit
               </button>
             )}
-            {/* MH-08: cancelling follows the same 48h limit as changes */}
+            {/* MH-08: cancellations have no 48h cutoff and stay open until the slot starts */}
             <button
               type="button"
-              disabled={!changeable}
               onClick={() => setConfirming(true)}
               className={dangerButton}
             >
@@ -114,7 +114,8 @@ function Details({reservation: r}: {reservation: ReservationDetails}) {
       {upcoming && !changeable && (
         <p className="mt-4 rounded-md bg-[#fff4e5] px-4 py-2 text-sm text-[#7a4a00]">
           This booking starts in less than {CHANGE_LIMIT_HOURS} hours, so it can
-          no longer be changed or cancelled online. Please contact the hut.
+          no longer be changed online. You can still cancel it before your meal
+          starts.
         </p>
       )}
 
