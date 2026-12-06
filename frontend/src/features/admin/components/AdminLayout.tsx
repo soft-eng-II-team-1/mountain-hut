@@ -8,6 +8,7 @@ import LayoutIcon from "../../../assets/icons/admin/dashboard.svg";
 const staffItems = [
   {to: "/admin/tables", label: "Table Management"},
   {to: "/admin/slots", label: "Time Slot Management"},
+  {to: "/admin/menus", label: "Menu Management"},
 ];
 
 // booking on behalf of a hiker is for employees only (MH-07)

@@ -23,6 +23,7 @@ import TableManagementPage from "./features/tables/pages/TableManagementPage";
 import TimeSlotManagementPage from "./features/admin/pages/TimeSlotManagementPage";
 import ReservationsPage from "./features/admin/pages/ReservationsPage";
 import RepeatWeeklySchedulePage from "./features/admin/pages/RepeatWeeklySchedulePage";
+import MenuManagementPage from "./features/menus/pages/MenuManagementPage";
 import BookTablePage from "./features/booking/pages/BookTablePage";
 import {ALL_ROLES, STAFF_ROLES} from "./types";
 import PartyRequirementsPage from "./features/booking/pages/PartyRequirementsPage";
@@ -99,6 +100,8 @@ const router = createBrowserRouter([
               {path: "tables", element: <TableManagementPage />},
               {path: "slots", element: <TimeSlotManagementPage />},
               {path: "slots/repeat", element: <RepeatWeeklySchedulePage />},
+              // MH-10: define the menu of each time slot
+              {path: "menus", element: <MenuManagementPage />},
               // MH-07: only employees can book on behalf of a hiker
               {
                 element: <RequireRole roles={["employee"]} />,

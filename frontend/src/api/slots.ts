@@ -1,5 +1,5 @@
 import {request} from "./client";
-import type {Slot, SlotInput, Table} from "../types";
+import type {PreviousMenu, Slot, SlotInput, Table} from "../types";
 
 // Slots that overlap [from, to)
 export const getSlots = (from: Date, to: Date) => {
@@ -27,3 +27,15 @@ export const copyWeek = (sourceWeekStart: string, targetWeekStart: string) =>
     source_week_start: sourceWeekStart,
     target_week_start: targetWeekStart,
   });
+
+// MH-10: set or replace the menu of a slot that has not started yet
+export const saveMenu = (slotId: string, menu: string) =>
+  request<Slot>(`/api/slots/${slotId}/menu`, "PUT", {menu});
+
+// MH-10: remove the menu of a slot that has not started yet
+export const deleteMenu = (slotId: string) =>
+  request<void>(`/api/slots/${slotId}/menu`, "DELETE");
+
+// MH-10: menus already used in some slot, most recently used first
+export const getPreviousMenus = () =>
+  request<PreviousMenu[]>("/api/slots/menus");
