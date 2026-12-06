@@ -1,5 +1,11 @@
 import {request} from "./client";
-import type {CompletedHike, Hike, HikeInput, PopularHike} from "../types";
+import type {
+  ActiveHike,
+  CompletedHike,
+  Hike,
+  HikeInput,
+  PopularHike,
+} from "../types";
 
 // MH-20: predefined routes of the hut
 export const getPopularHikes = () =>
@@ -15,3 +21,7 @@ export const getCurrentHike = () => request<Hike | null>("/api/hikes/current");
 // MH-22: confirm the safe arrival. On a hike not started yet it cancels it
 export const confirmSafeArrival = (hikeId: string) =>
   request<CompletedHike>(`/api/hikes/${hikeId}/complete`, "PATCH");
+
+// MH-21 (employees): hikes that have started and are not completed yet,
+// the ones expected back first on top
+export const getActiveHikes = () => request<ActiveHike[]>("/api/hikes/active");

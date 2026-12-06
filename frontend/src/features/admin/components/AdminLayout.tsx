@@ -15,6 +15,8 @@ const staffItems = [
 const employeeItems = [
   ...staffItems,
   {to: "/admin/reservations", label: "Reservations"},
+  // MH-21: hikers currently out
+  {to: "/admin/hikes", label: "Active Hikes"},
 ];
 
 export default function AdminLayout() {

@@ -27,3 +27,16 @@ export type PopularHike = {
   route: string;
   waypoints: string[];
 };
+
+// GET /api/hikes/active (MH-21, employees): a hike in progress with the hiker on it
+export type ActiveHike = HikeInput & {
+  hike_id: string;
+  hiker: {
+    user_id: string;
+    name: string;
+    surname: string;
+    email: string;
+    phone: string | null;
+    emergency_contact: string | null;
+  };
+};

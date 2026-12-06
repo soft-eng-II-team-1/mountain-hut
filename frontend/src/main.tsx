@@ -24,6 +24,7 @@ import TimeSlotManagementPage from "./features/admin/pages/TimeSlotManagementPag
 import ReservationsPage from "./features/admin/pages/ReservationsPage";
 import RepeatWeeklySchedulePage from "./features/admin/pages/RepeatWeeklySchedulePage";
 import MenuManagementPage from "./features/menus/pages/MenuManagementPage";
+import ActiveHikesPage from "./features/hikes/pages/ActiveHikesPage";
 import BookTablePage from "./features/booking/pages/BookTablePage";
 import {ALL_ROLES, STAFF_ROLES} from "./types";
 import PartyRequirementsPage from "./features/booking/pages/PartyRequirementsPage";
@@ -107,6 +108,7 @@ const router = createBrowserRouter([
                 element: <RequireRole roles={["employee"]} />,
                 children: [
                   {path: "reservations", element: <ReservationsPage />},
+                  {path: "hikes", element: <ActiveHikesPage />},
                 ],
               },
             ],
