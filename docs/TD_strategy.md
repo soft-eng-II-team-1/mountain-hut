@@ -44,7 +44,7 @@ Issues that, after review, turn out not to be real problems are marked as *False
 - TD fixes are not mixed with feature work, except for small fixes in files already being modified for a story.
 
 ### Time budget and internal organization
-- **Sprint 3**: about **1 hour** is dedicated to TD payback, assigned to two team members. Since the quality gate already prevents new debt, this time is used only for existing issues:
+- **Sprint 3**: about **3 hours** is dedicated to TD payback, assigned to two team members (1h 30m each). Since the quality gate already prevents new debt, this time is used only for existing issues:
   - triage of the 33 open issues and marking of the false positives;
   - fixing the simplest security and reliability issues.
 - Issues not solved in Sprint 3 remain in the backlog as TD tasks for the following sprint.
