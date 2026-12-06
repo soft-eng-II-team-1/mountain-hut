@@ -69,6 +69,8 @@ describe('SlotDAO.getSlots', () => {
                 { table_id: 'id-T10', number: 'T10', seats: 2 },
             ],
             total_seats: 12,
+            menu: null,
+            menu_blocks: []
         }]);
     });
 
@@ -287,6 +289,16 @@ describe('SlotDAO.updateSlot', () => {
 
         await expect(slotDao.updateSlot(SLOT_ID, { start: START, end: new Date('2030-07-01T14:00:00Z'), tableIds: ['id-T1'] }))
             .rejects.toMatchObject({ code: 'HAS_RESERVATIONS' });
+        expect(tx.slot.update).not.toHaveBeenCalled();
+    });
+
+    it('throws if the times of a slot that has already started change', async () => {
+        setupValidSlot(1);
+        const past = new Date(Date.now() - 60 * 60 * 1000);
+        tx.slot.findUnique.mockResolvedValue({ ...dbSlot(['T1', 4]), date_time_start: past, date_time_end: END });
+
+        await expect(slotDao.updateSlot(SLOT_ID, { start: START, end: END, tableIds: ['id-T1'] }))
+            .rejects.toMatchObject({ code: 'SLOT_STARTED' });
         expect(tx.slot.update).not.toHaveBeenCalled();
     });
 
