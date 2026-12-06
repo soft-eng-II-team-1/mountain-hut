@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 
 // Transaction client mock: the same object is used as "tx" inside $transaction
 const tx = {
-    slot: { findFirst: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    slot: { findMany: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), deleteMany: jest.fn() },
     table: { count: jest.fn() },
     slot_table: { createMany: jest.fn(), deleteMany: jest.fn() },
     reservation: { findFirst: jest.fn() },
@@ -365,5 +365,114 @@ describe('SlotDAO.deleteSlot', () => {
 
         await expect(slotDao.deleteSlot(SLOT_ID)).rejects.toMatchObject({ code: 'HAS_RESERVATIONS' });
         expect(tx.slot.delete).not.toHaveBeenCalled();
+    });
+});
+
+describe('SlotDAO.copyWeek', () => {
+    it('copies all slots from the source week to the target week', async () => {
+        const sourceWeekStart = '2030-07-01';
+        const targetWeekStart = '2030-07-15';
+        const sourceSlots = [
+            {
+                slot_id: 'source-1',
+                date_time_start: new Date('2030-07-01T10:00:00Z'),
+                date_time_end: new Date('2030-07-01T11:00:00Z'),
+                menu: 'Lunch',
+                slot_table: [{ table_id: 'id-T1' }],
+            },
+            {
+                slot_id: 'source-2',
+                date_time_start: new Date('2030-07-02T12:00:00Z'),
+                date_time_end: new Date('2030-07-02T13:00:00Z'),
+                menu: 'Dinner',
+                slot_table: [{ table_id: 'id-T2' }],
+            },
+        ];
+        tx.slot.findMany
+            .mockResolvedValueOnce(sourceSlots)
+            .mockResolvedValueOnce([{ slot_id: 'old-target-slot' }])
+            .mockResolvedValueOnce([dbSlot(['T1', 4]), dbSlot(['T2', 2])]);
+
+        const result = await slotDao.copyWeek({ sourceWeekStart, targetWeekStart });
+
+        expect(tx.slot.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+            where: { date_time_start: { gte: expect.any(Date), lt: expect.any(Date) } },
+            include: { slot_table: true },
+            orderBy: { date_time_start: 'asc' },
+        }));
+        expect(tx.slot.create).toHaveBeenCalledTimes(2);
+        expect(tx.slot.create.mock.calls[0][0].data).toMatchObject({
+            date_time_start: new Date('2030-07-15T10:00:00Z'),
+            date_time_end: new Date('2030-07-15T11:00:00Z'),
+            menu: null,
+        });
+        expect(tx.slot.create.mock.calls[1][0].data).toMatchObject({
+            date_time_start: new Date('2030-07-16T12:00:00Z'),
+            date_time_end: new Date('2030-07-16T13:00:00Z'),
+            menu: null,
+        });
+        expect(tx.slot_table.createMany.mock.calls[0][0].data)
+            .toEqual([expect.objectContaining({ table_id: 'id-T1' })]);
+        expect(tx.slot_table.createMany.mock.calls[1][0].data)
+            .toEqual([expect.objectContaining({ table_id: 'id-T2' })]);
+        expect(tx.slot_table.deleteMany).toHaveBeenCalledWith({ where: { slot_id: { in: ['old-target-slot'] } } });
+        expect(tx.slot.deleteMany).toHaveBeenCalledWith({ where: { slot_id: { in: ['old-target-slot'] } } });
+        expect(result).toMatchObject({ week_start: targetWeekStart, slots: expect.any(Array) });
+        expect(result.slots).toHaveLength(2);
+    });
+
+    it('copies menus only when requested', async () => {
+        tx.slot.findMany
+            .mockResolvedValueOnce([{
+                slot_id: 'source-1',
+                date_time_start: new Date('2030-07-01T10:00:00Z'),
+                date_time_end: new Date('2030-07-01T11:00:00Z'),
+                menu: 'Lunch',
+                slot_table: [],
+            }])
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([dbSlot()]);
+
+        await slotDao.copyWeek({
+            sourceWeekStart: '2030-07-01',
+            targetWeekStart: '2030-07-15',
+            includeMenu: true,
+        });
+
+        expect(tx.slot.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({ menu: 'Lunch' }),
+        });
+    });
+
+    it('throws if the source week has no slots', async () => {
+        tx.slot.findMany.mockResolvedValueOnce([]);
+
+        await expect(slotDao.copyWeek({ sourceWeekStart: '2030-07-01', targetWeekStart: '2030-07-15' }))
+            .rejects.toMatchObject({ code: 'SOURCE_WEEK_EMPTY' });
+    });
+
+    it('throws if the target week has already reservations', async () => {
+        tx.slot.findMany
+            .mockResolvedValueOnce([{
+                slot_id: 'source-1',
+                date_time_start: new Date('2030-07-01T10:00:00Z'),
+                date_time_end: new Date('2030-07-01T11:00:00Z'),
+                slot_table: [{ table_id: 'id-T1' }],
+            }])
+            .mockResolvedValueOnce([{ slot_id: 'target-slot' }]);
+        tx.reservation.findFirst.mockResolvedValue({ reservation_id: 'r-1', slot_id: SLOT_ID });
+
+        await expect(slotDao.copyWeek({ sourceWeekStart: '2030-07-01', targetWeekStart: '2030-07-15' }))
+            .rejects.toMatchObject({ code: 'HAS_RESERVATIONS' });
+        expect(tx.reservation.findFirst).toHaveBeenCalledWith({ where: { slot_id: { in: ['target-slot'] } } });
+        expect(tx.slot.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('throws on concurrent update errors', async () => {
+        prismaMock.$transaction.mockRejectedValue(Object.assign(new Error('write conflict'), { code: 'P2034' }));
+
+        await expect(slotDao.copyWeek({ sourceWeekStart: '2030-07-01', targetWeekStart: '2030-07-15' }))
+            .rejects.toMatchObject({ code: 'CONCURRENT_UPDATE' });
+        expect(prismaMock.$transaction).toHaveBeenCalledTimes(3);
     });
 });
