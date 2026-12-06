@@ -29,8 +29,9 @@ export default function ReservationDetailsPage() {
       <PageTitle title="Reservation Details">
         <p>View, manage or cancel your reservation.</p>
         <p>
-          Changes and cancellations are allowed up to{" "}
-          <strong>{CHANGE_LIMIT_HOURS} hours</strong> before your arrival.
+          Changes are allowed up to <strong>{CHANGE_LIMIT_HOURS} hours</strong>{" "}
+          before your arrival; cancellations are allowed anytime before your
+          meal starts.
         </p>
       </PageTitle>
 
@@ -98,10 +99,9 @@ function Details({reservation: r}: {reservation: ReservationDetails}) {
                 Edit
               </button>
             )}
-            {/* MH-08: cancelling follows the same 48h limit as changes */}
+            {/* MH-08: cancellations have no 48h cutoff and stay open until the slot starts */}
             <button
               type="button"
-              disabled={!changeable}
               onClick={() => setConfirming(true)}
               className={dangerButton}
             >
@@ -114,7 +114,8 @@ function Details({reservation: r}: {reservation: ReservationDetails}) {
       {upcoming && !changeable && (
         <p className="mt-4 rounded-md bg-[#fff4e5] px-4 py-2 text-sm text-[#7a4a00]">
           This booking starts in less than {CHANGE_LIMIT_HOURS} hours, so it can
-          no longer be changed or cancelled online. Please contact the hut.
+          no longer be changed online. You can still cancel it before your meal
+          starts.
         </p>
       )}
 
@@ -152,6 +153,7 @@ function Details({reservation: r}: {reservation: ReservationDetails}) {
 
       {confirming && (
         <ConfirmCancel
+          reference={bookingRef(r.reservation_id)}
           busy={cancelling}
           onConfirm={handleCancel}
           onClose={() => setConfirming(false)}
@@ -171,10 +173,12 @@ function Row({label, children}: {label: string; children: ReactNode}) {
 }
 
 function ConfirmCancel({
+  reference,
   busy,
   onConfirm,
   onClose,
 }: {
+  reference: string;
   busy: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -188,21 +192,22 @@ function ConfirmCancel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cancel-title"
-        className="w-full max-w-md rounded-xl bg-white p-6 text-[#23404d] shadow-lg"
+        className="w-full max-w-md rounded-xl bg-white p-6 text-center text-[#23404d] shadow-lg"
         onClick={(e) => e.stopPropagation()}
       >
         <h3 id="cancel-title" className="text-lg font-semibold">
-          Cancel this reservation?
+          Cancel Reservation?
         </h3>
         <p className="mt-2 text-sm">
-          Your table will be released and this can’t be undone.
+          Are you sure you want to cancel Booking #{reference}? This action
+          cannot be undone.
         </p>
-        <div className="mt-6 flex justify-end gap-3">
+        <div className="mt-6 flex justify-center gap-3">
           <button type="button" onClick={onClose} disabled={busy} className={outlineButton}>
-            Keep booking
+            Keep Booking
           </button>
           <button type="button" onClick={onConfirm} disabled={busy} className={dangerButton}>
-            {busy ? "Cancelling..." : "Cancel reservation"}
+            {busy ? "Cancelling..." : "Yes, Cancel"}
           </button>
         </div>
       </div>
