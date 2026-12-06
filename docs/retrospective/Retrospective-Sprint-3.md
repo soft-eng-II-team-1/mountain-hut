@@ -1,4 +1,4 @@
-TEMPLATE FOR RETROSPECTIVE (Team ##)
+RETROSPECTIVE - Sprint 3 (Team 1)
 =====================================
 
 The retrospective should include _at least_ the following
@@ -65,15 +65,24 @@ sections:
 ## ASSESSMENT
 
 - What caused your errors in estimation (if any)?
+-> Most of our estimation was accurate. We mainly had cases of overestimation, noticeably in tasks related to backend. We had three cases of underestimation, all in backend tasks as well. This was due to inconcurrent DB updates and backend logic writing.
 
 - What lessons did you learn (both positive and negative) in this sprint?
+1. Tasks are best done chronologically.
+2. Any tasks which involve modifying/establishing business rules must be done first for a clean architecture
+3. Better communication to avoid bottlenecks and blocking other tasks
 
 - Which improvement goals set in the previous retrospective were you able to achieve? 
+-> We were able to achieve the improvement goal set in the previous retrospective. We practiced better communication and major decisions were made as a team. 
   
 - Which ones you were not able to achieve? Why?
+-> We could practice swifter communication to complete blocking tasks as a priority
 
 - Improvement goals for the next sprint and how to achieve them (technical tasks, team coordination, etc.)
+-> Streamlined flow of task completion
+We set internal deadlines for blocking tasks
 
 > Propose one or two
 
 - One thing you are proud of as a Team!!
+-> We incorporated better communication by talking about how to approach an issue. This resulted in a high quality output from the team
