@@ -54,7 +54,6 @@ const checkNoOverlap = async (tx, start, end, excludeSlotId) => {
     }
 };
 
-// Throws if some of the table ids do not exist
 // Returns the slot whose menu is going to change. The menu of a slot can be changed or deleted
 // only before the slot starts: the menus of slots already started or in the past stay fixed
 const getSlotWithEditableMenu = async (tx, slotId) => {
@@ -68,6 +67,7 @@ const getSlotWithEditableMenu = async (tx, slotId) => {
     return slot;
 };
 
+// Throws if some of the table ids do not exist
 const checkTablesExist = async (tx, tableIds) => {
     const count = await tx.table.count({ where: { table_id: { in: tableIds } } });
     if (count !== tableIds.length) {
@@ -129,7 +129,7 @@ export default function SlotDAO() {
 
     // Updates start, end and the whole list of tables of a slot in one transaction.
     // A table that already has reservations in this slot cannot be removed,
-    // and the times of a slot that has reservations cannot change
+    // and the times of a slot that has reservations or has already started cannot change
     this.updateSlot = async (slotId, { start, end, tableIds }) => {
         const ids = [...new Set(tableIds)];
 
@@ -155,6 +155,11 @@ export default function SlotDAO() {
             const timesChanged = slot.date_time_start.getTime() !== start.getTime()
                 || slot.date_time_end.getTime() !== end.getTime();
             if (timesChanged) {
+                // a slot already started stays where it is: moving it to the future would
+                // make its menu editable again (see getSlotWithEditableMenu)
+                if (slot.date_time_start <= new Date()) {
+                    throw new SlotError('SLOT_STARTED', 'Cannot change the times of a slot that has already started');
+                }
                 const reservation = await tx.reservation.findFirst({ where: { slot_id: slotId } });
                 if (reservation) {
                     throw new SlotError('HAS_RESERVATIONS', 'Cannot change the times of a slot that has reservations');

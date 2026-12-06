@@ -215,6 +215,16 @@ describe('SlotDAO.updateSlot', () => {
         expect(tx.slot.update).not.toHaveBeenCalled();
     });
 
+    it('throws if the times of a slot that has already started change', async () => {
+        setupValidSlot(1);
+        const past = new Date(Date.now() - 60 * 60 * 1000);
+        tx.slot.findUnique.mockResolvedValue({ ...dbSlot(['T1', 4]), date_time_start: past, date_time_end: END });
+
+        await expect(slotDao.updateSlot(SLOT_ID, { start: START, end: END, tableIds: ['id-T1'] }))
+            .rejects.toMatchObject({ code: 'SLOT_STARTED' });
+        expect(tx.slot.update).not.toHaveBeenCalled();
+    });
+
     it('lets the tables of a slot with reservations change if the times stay the same', async () => {
         setupValidSlot(2);
         tx.reservation.findFirst.mockResolvedValue({ reservation_id: 'r-1', slot_id: SLOT_ID });

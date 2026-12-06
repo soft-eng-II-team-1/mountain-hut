@@ -86,7 +86,9 @@ export function validateMenu(text) {
     menu.split('\n').forEach((line, index) => {
         const match = LIST_ITEM.exec(line);
         if (!match) {
-            if (line.trim() === '') previousLevel = -1;
+            // same rule as parseMenu: an indented line continues the last item, while a blank
+            // line or a text line that is not indented closes the list
+            if (!/^ +\S/.test(line)) previousLevel = -1;
             return;
         }
         const level = levelOf(match[1]);

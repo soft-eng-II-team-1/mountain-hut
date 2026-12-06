@@ -217,6 +217,21 @@ describe('MH-10 - deletion and historical menus', () => {
         await agent.delete(`/api/slots/${slot.slot_id}/menu`).expect(409);
         expect((await savedSlot(slot.slot_id)).menu).toBe('Historical menu');
     });
+
+    it('does not let a past slot be moved to the future to unlock its menu', async () => {
+        const slot = await createSlot({ startsIn: -2 * DAY, menu: 'Historical menu' });
+        const agent = await loginAs('employee');
+        const start = new Date(Date.now() + 30 * DAY);
+        const end = new Date(start.getTime() + 2 * HOUR);
+
+        await agent.put(`/api/slots/${slot.slot_id}`)
+            .send({ date_time_start: start.toISOString(), date_time_end: end.toISOString(), table_ids: [] })
+            .expect(409);
+        expect((await savedSlot(slot.slot_id)).date_time_start).toEqual(slot.date_time_start);
+
+        await agent.put(`/api/slots/${slot.slot_id}/menu`).send({ menu: 'Changed menu' }).expect(409);
+        expect((await savedSlot(slot.slot_id)).menu).toBe('Historical menu');
+    });
 });
 
 describe('MH-10 - authentication and authorization', () => {

@@ -46,6 +46,11 @@ describe('validateMenu', () => {
         expect(validateMenu('  - Soup')).toEqual([error(1)]); // first line
         expect(validateMenu('- Starters\n    - Soup')).toEqual([error(2)]); // skips a level
         expect(validateMenu('- Starters\n\n  - Soup')).toEqual([error(3)]); // after a blank line
+        expect(validateMenu('- Starters\nNote\n  - Soup')).toEqual([error(3)]); // after a text line
+    });
+
+    it('accepts a sub item after an indented line that continues the item', () => {
+        expect(validateMenu('- Starters\n  with bread\n  - Soup')).toEqual([]);
     });
 });
 
