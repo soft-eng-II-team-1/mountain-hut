@@ -42,23 +42,23 @@ sections:
 ## QUALITY MEASURES 
 
 - Unit Testing:
-  - Total hours estimated
-  - Total hours spent
-  - Nr of automated unit test cases 
-  - Coverage (if available)
+  - Total hours estimated: 7h 45m
+  - Total hours spent: 7h 00m
+  - Nr of automated unit test cases: 
+  - Coverage:
 - Integration testing:
-  - Total hours estimated
-  - Total hours spent
+  - Total hours estimated: 7h 45m
+  - Total hours spent: 6h 55m
 - E2E testing:
-  - Total hours estimated
-  - Total hours spent
+  - Total hours estimated: 5h 15m
+  - Total hours spent: 4h 55m
 - Code review: 
-  - Total hours estimated 
-  - Total hours spent
+  - Total hours estimated: 12h 45m
+  - Total hours spent: 12h 50m
 - Technical Debt management:
-  - Strategy adopted (summary)
-  - Total hours estimated estimated at sprint planning
-  - Total hours spent
+  - Strategy adopted: We adopted SonarQube Cloud quality gates to prevent new technical debt and a prioritized backlog to resolve existing security, reliability and maintainability issues.
+  - Total hours estimated at sprint planning: 95h 45m
+  - Total hours spent: 84h 35m
   
 
 
