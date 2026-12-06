@@ -1,9 +1,14 @@
+import type {MenuBlock} from "./menu";
+
 // GET /api/slots/available: a slot a hiker can book
 export type BookableSlot = {
   slot_id: string;
   date_time_start: string;
   date_time_end: string;
   free_seats: number;
+  // MH-10: the menu of the slot (null if none yet) and the same menu parsed for display
+  menu?: string | null;
+  menu_blocks?: MenuBlock[];
 };
 
 // GET /api/slots/:slotId/availability (MH-04), public

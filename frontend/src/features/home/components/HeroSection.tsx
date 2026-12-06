@@ -19,7 +19,10 @@ export default function HeroSection() {
       </section>
 
       {/* pulled up so it sits across the bottom edge of the picture */}
-      <div className="relative z-10 mx-auto -mt-28 max-w-6xl px-4 md:-mt-14 md:px-6">
+      <div
+        id="book"
+        className="relative z-10 mx-auto scroll-mt-24 -mt-28 max-w-6xl px-4 md:-mt-14 md:px-6"
+      >
         <AvailabilityBar />
       </div>
     </div>
