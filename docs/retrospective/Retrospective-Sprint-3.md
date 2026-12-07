@@ -60,8 +60,42 @@ $$
 - Unit Testing:
   - Total hours estimated: 7h 45m
   - Total hours spent: 7h 00m
-  - Nr of automated unit test cases:
+  - Nr of automated unit test cases: 652
   - Coverage:
+  
+| File | % Stmts | % Branch | % Funcs | % Lines |
+| --- | ---: | ---: | ---: | ---: |
+| **All files** | **97.90** | **94.88** | **98.75** | **97.96** |
+| **config** | **86.36** | **87.50** | **75.00** | **86.36** |
+| &nbsp;&nbsp;mailer.js | 86.36 | 87.50 | 75.00 | 86.36 |
+| **dao** | **97.97** | **95.02** | **99.15** | **98.08** |
+| &nbsp;&nbsp;HikeDAO.js | 96.66 | 100.00 | 90.00 | 96.42 |
+| &nbsp;&nbsp;ReservationDAO.js | 99.40 | 96.90 | 100.00 | 99.35 |
+| &nbsp;&nbsp;SlotDAO.js | 100.00 | 98.36 | 100.00 | 100.00 |
+| &nbsp;&nbsp;TableDAO.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;UserDAO.js | 92.52 | 86.44 | 100.00 | 93.33 |
+| &nbsp;&nbsp;transaction.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| **middlewares** | **100.00** | **100.00** | **100.00** | **100.00** |
+| &nbsp;&nbsp;auth.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;userRules.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;validateParams.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| **routes** | **97.74** | **94.14** | **98.48** | **97.70** |
+| &nbsp;&nbsp;auth.js | 98.48 | 95.45 | 100.00 | 98.48 |
+| &nbsp;&nbsp;hikerSearch.js | 86.36 | 60.00 | 85.71 | 83.33 |
+| &nbsp;&nbsp;hikers.js | 91.66 | 100.00 | 100.00 | 91.66 |
+| &nbsp;&nbsp;hikes.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;reservations.js | 97.00 | 94.73 | 100.00 | 96.95 |
+| &nbsp;&nbsp;slots.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;tables.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;warden.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| **services** | **98.73** | **95.79** | **100.00** | **99.05** |
+| &nbsp;&nbsp;hutTime.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;menuFormatter.js | 97.65 | 95.55 | 100.00 | 98.30 |
+| &nbsp;&nbsp;passwordGenerator.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;passwordRecovery.js | 100.00 | 100.00 | 100.00 | 100.00 |
+| &nbsp;&nbsp;reservationConfirmation.js | 100.00 | 92.85 | 100.00 | 100.00 |
+| &nbsp;&nbsp;tableAssignment.js | 100.00 | 100.00 | 100.00 | 100.00 |
+
 - Integration testing:
   - Total hours estimated: 7h 45m
   - Total hours spent: 6h 55m
