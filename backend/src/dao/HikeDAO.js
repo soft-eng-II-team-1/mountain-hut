@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { prisma } from '../../prisma.client.ts';
 import { runSerializable } from './transaction.js';
 
+//error with a code that the routes translates into an HTTP status
 export class HikeError extends Error {
     constructor(code, message) {
         super(message);
@@ -131,7 +132,6 @@ class HikeDAO {
         const hike = toOwnHikeResponse(await prisma.hike.findUnique({ where: { hike_id: hikeId } }));
         return { ...hike, cancelled: !hike.started };
     }
-  
 }
 
 export default HikeDAO;
