@@ -22,7 +22,7 @@ export default function ActiveHikesPage() {
       getActiveHikes()
         .then((hikes) => active && setLoaded({hikes, at: Date.now()}))
         .catch((err: Error) => active && setLoaded({error: err.message}));
-    load();
+    void load();
     const timer = setInterval(load, REFRESH_MS);
     return () => {
       active = false;

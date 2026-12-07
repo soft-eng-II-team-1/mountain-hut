@@ -6,35 +6,29 @@ import { prisma } from '../../prisma.client.ts'
 const MAX_HIKER_SEARCH_RESULTS = 20;
 
 export default function userDAO() {
-    this.getUser = (email, password) => {
-        return new Promise(async (resolve, reject) => {
-            try {
-                const user = await prisma.user.findUnique({
-                    where: {
-                        email: email
-                    }
-                });
-
-                if (!user) {
-                    return resolve(false);
-                }
-
-                crypto.scrypt(password, user.salt, 64, (err, hashedPassword) => {
-                    if (err) {
-                        reject(err);
-                    }
-                    else {
-                        if (!crypto.timingSafeEqual(Buffer.from(user.hash, 'hex'), hashedPassword)) {
-                            resolve(false);
-                        }
-                        else {
-                            resolve({ user_id: user.user_id, email: user.email, role: user.role, first_login: user.first_login });
-                        }
-                    }
-                });
-            } catch (error) {
-                reject(error);
+    this.getUser = async (email, password) => {
+        const user = await prisma.user.findUnique({
+            where: {
+                email: email
             }
+        });
+
+        if (!user) {
+            return false;
+        }
+
+        return new Promise((resolve, reject) => {
+            crypto.scrypt(password, user.salt, 64, (err, hashedPassword) => {
+                if (err) {
+                    reject(err);
+                }
+                else if (!crypto.timingSafeEqual(Buffer.from(user.hash, 'hex'), hashedPassword)) {
+                    resolve(false);
+                }
+                else {
+                    resolve({ user_id: user.user_id, email: user.email, role: user.role, first_login: user.first_login });
+                }
+            });
         });
     }
 
