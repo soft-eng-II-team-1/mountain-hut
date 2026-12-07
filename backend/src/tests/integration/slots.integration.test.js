@@ -25,6 +25,8 @@ const stamp = Date.now();
 const employee = { email: `employee.slots.${stamp}@test.it`, password: 'employee123' };
 const warden = { email: `warden.slots.${stamp}@test.it`, password: 'warden123' };
 const hiker = { email: `hiker.slots.${stamp}@test.it`, password: 'password123' };
+// Hiker created by the staff (MH-07): must change the generated password before using the system
+const firstLoginHiker = { email: `first.login.slots.${stamp}@test.it`, password: 'generated123' };
 
 // Slots cannot overlap with any other slot in the DB (seed included), so the test slots are on a
 // day far in the future, different for each run. Everything in the test window is removed at the end
@@ -79,6 +81,7 @@ beforeAll(async () => {
     await userDao.createUser({ name: 'Test', surname: 'Employee', ...employee, role: 'employee' });
     await userDao.createUser({ name: 'Test', surname: 'Warden', ...warden, role: 'warden' });
     await userDao.createUser({ name: 'Test', surname: 'Hiker', ...hiker });
+    await userDao.createUser({ name: 'Test', surname: 'FirstLogin', ...firstLoginHiker, first_login: true });
 
     await createTable('A', 4);
     await createTable('B', 2);
@@ -93,7 +96,7 @@ afterAll(async () => {
     await prisma.slot_table.deleteMany({ where: { slot: testSlots } });
     await prisma.slot.deleteMany({ where: testSlots });
     await prisma.table.deleteMany({ where: { table_id: { in: Object.values(tableIds) } } });
-    await prisma.user.deleteMany({ where: { email: { in: [employee.email, warden.email, hiker.email] } } });
+    await prisma.user.deleteMany({ where: { email: { in: [employee.email, warden.email, hiker.email, firstLoginHiker.email] } } });
     await prisma.$disconnect();
 });
 
@@ -265,6 +268,58 @@ describe('GET /api/slots/available', () => {
         await request(app)
             .get(`/api/slots/available?partySize=0&from=${at(8, 0)}&to=${at(9, 0)}`)
             .expect(422);
+    });
+});
+
+// MH-11: anyone can see the meal times and the menu of a slot
+describe('Meal details', () => {
+    let staffView;
+
+    beforeAll(async () => {
+        const employeeAgent = await loginAs(employee);
+        const created = await employeeAgent.post('/api/slots')
+            .send(slotBody(at(10, 19), at(10, 21), ['B'])).expect(201);
+        staffView = (await employeeAgent.put(`/api/slots/${created.body.slot_id}/menu`)
+            .send({ menu: '- Polenta with mushrooms\n- Apple cake' }).expect(200)).body;
+    });
+
+    it('shows the meal times and the menu of a slot without logging in, and to hikers', async () => {
+        const anonymous = await request(app).get(`/api/slots/${staffView.slot_id}`).expect(200);
+        const hikerAgent = await loginAs(hiker);
+        const asHiker = await hikerAgent.get(`/api/slots/${staffView.slot_id}`).expect(200);
+
+        expect(anonymous.body).toMatchObject({
+            date_time_start: at(10, 19),
+            date_time_end: at(10, 21),
+            menu: staffView.menu,
+            menu_blocks: staffView.menu_blocks,
+        });
+        expect(anonymous.body.menu_blocks).not.toHaveLength(0);
+        expect(asHiker.body).toEqual(anonymous.body);
+        await request(app).get(`/api/slots/${crypto.randomUUID()}`).expect(404);
+    });
+
+    it('shows the menu in the available slots of a party', async () => {
+        const res = await request(app)
+            .get(`/api/slots/available?partySize=2&from=${at(10, 0)}&to=${at(11, 0)}`)
+            .expect(200);
+
+        expect(res.body).toEqual([{
+            slot_id: staffView.slot_id,
+            date_time_start: at(10, 19),
+            date_time_end: at(10, 21),
+            free_seats: 2,
+            menu: staffView.menu,
+            menu_blocks: staffView.menu_blocks,
+        }]);
+    });
+
+    it('responds 403 to a user who has not changed the first-login password yet', async () => {
+        const agent = await loginAs(firstLoginHiker);
+
+        const res = await agent.get(`/api/slots/${staffView.slot_id}`).expect(403);
+
+        expect(res.body.code).toBe('PASSWORD_CHANGE_REQUIRED');
     });
 });
 
