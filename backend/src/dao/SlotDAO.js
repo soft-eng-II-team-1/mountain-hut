@@ -296,8 +296,7 @@ export default function SlotDAO() {
             result.push({
                 slot_id: slot.slot_id,
                 date_time_start: slot.date_time_start,
-                date_time_end: slot.date_time_end,  
-                menu: slot.menu,
+                date_time_end: slot.date_time_end,
                 free_seats: freeSeats,
                 // the menu is shown to the hikers only when the slot has one
                 ...(slot.menu ? toMenuResponse(slot.menu) : {}),

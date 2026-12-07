@@ -729,7 +729,7 @@
       ],
       "get": {
         "summary": "Get a slot with its meal times, menu and tables (public)",
-        "description": "No login is required. Returns any existing slot, including past or fully booked slots and slots inside the booking cutoff. The menu is plain text, or null when no menu is assigned.",
+        "description": "No login is required. Returns any existing slot, including past or fully booked slots and slots inside the booking cutoff. menu is the menu text and menu_blocks its parsed form; menu is null and menu_blocks is empty when no menu is assigned.",
         "responses": {
           "200": {
             "description": "Slot",
@@ -1756,12 +1756,6 @@
             "format": "date-time",
             "example": "2030-07-01T13:00:00.000Z"
           },
-          "menu": {
-            "type": "string",
-            "nullable": true,
-            "description": "Plain-text menu associated with this slot; null when no menu is assigned",
-            "example": "Vegetable soup\nPolenta with mushrooms\nApple cake"
-          },
           "tables": {
             "type": "array",
             "description": "Sorted by table number",
@@ -1847,12 +1841,6 @@
             "type": "string",
             "format": "date-time",
             "example": "2030-07-01T13:00:00.000Z"
-          },
-          "menu": {
-            "type": "string",
-            "nullable": true,
-            "description": "Plain-text menu associated with this slot; null when no menu is assigned",
-            "example": "Vegetable soup\nPolenta with mushrooms\nApple cake"
           },
           "free_seats": {
             "type": "integer",

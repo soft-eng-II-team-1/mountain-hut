@@ -147,6 +147,24 @@ describe('SlotDAO.getAvailableSlots', () => {
         });
     });
 
+    // MH-11: a slot without a menu has no menu fields at all (not "menu": null)
+    it('omits the menu fields for a slot without a menu', async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        prismaMock.slot.findMany.mockResolvedValue([{
+            slot_id: SLOT_ID,
+            date_time_start: new Date('2030-07-01T12:00:00Z'),
+            date_time_end: END,
+            menu: null,
+            slot_table: [{ table: { seats: 4 } }],
+            reservation: [],
+        }]);
+
+        const [slot] = await slotDao.getAvailableSlots({ partySize: 2 });
+
+        expect(slot).not.toHaveProperty('menu');
+        expect(slot).not.toHaveProperty('menu_blocks');
+    });
+
     it('uses the later of the two-hour threshold and from, and applies to as an exclusive bound', async () => {
         jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
         prismaMock.slot.findMany.mockResolvedValue([]);

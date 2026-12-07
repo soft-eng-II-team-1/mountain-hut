@@ -217,6 +217,22 @@ describe('GET /api/slots/:slotId', () => {
         expect(slotDaoMock.getSlotById).toHaveBeenCalledWith(SLOT_ID);
     });
 
+    // MH-11: meal times and menu are public, hikers included (the other slot routes stay staff only)
+    it('shows the meal times and the menu to anonymous users and hikers', async () => {
+        const mealDetails = {
+            ...slot,
+            menu: '- Polenta',
+            menu_blocks: [{ type: 'list', items: [{ content: [{ type: 'text', text: 'Polenta' }], children: [] }] }],
+        };
+        slotDaoMock.getSlotById.mockResolvedValue(mealDetails);
+
+        const anonymous = await request(app).get(`/api/slots/${SLOT_ID}`).expect(200);
+        const asHiker = await request(app).get(`/api/slots/${SLOT_ID}`).set('x-test-role', 'hiker').expect(200);
+
+        expect(anonymous.body).toEqual(mealDetails);
+        expect(asHiker.body).toEqual(mealDetails);
+    });
+
     it('responds 404 if the slot does not exist', async () => {
         slotDaoMock.getSlotById.mockRejectedValue(new SlotError('SLOT_NOT_FOUND', 'Slot not found'));
 
