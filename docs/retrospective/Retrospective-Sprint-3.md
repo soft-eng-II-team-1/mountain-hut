@@ -73,8 +73,8 @@ $$
   - Total hours spent: 12h 50m
 - Technical Debt management:
   - Strategy adopted: We adopted SonarQube Cloud quality gates to prevent new technical debt and a prioritized backlog to resolve existing security, reliability and maintainability issues.
-  - Total hours estimated at sprint planning: 95h 45m
-  - Total hours spent: 84h 35m
+  - Total hours estimated at sprint planning: 3h
+  - Total hours spent: 3h
 
 ## ASSESSMENT
 
@@ -95,8 +95,6 @@ $$
 - Improvement goals for the next sprint and how to achieve them (technical tasks, team coordination, etc.)
   -> Streamlined flow of task completion
   We set internal deadlines for blocking tasks
-
-> Propose one or two
 
 - One thing you are proud of as a Team!!
   -> We incorporated better communication by talking about how to approach an issue. This resulted in a high quality output from the team
