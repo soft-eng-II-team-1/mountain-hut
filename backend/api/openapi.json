@@ -511,10 +511,64 @@
         }
       }
     },
+    "/api/slots/copy-week": {
+      "post": {
+        "summary": "Copy the schedule of a week into another week (employee or warden)",
+        "description": "Replaces all the slots of the target week with a copy of the slots of the source week, with the same tables and the same local hut times (Europe/Rome, also across a daylight saving time change). A week goes from Monday 00:00 to the next Monday 00:00 hut time, and a slot belongs to the week it starts in. The target week must be in the future and none of its slots can have reservations. The menu is copied only if include_menu is true. Everything happens in one transaction: if it fails, nothing changes.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CopyWeekInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Target week replaced with the copy of the source week",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopiedWeek"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "The target week has reservations, a copied slot overlaps an existing slot outside the target week, or the slots are being modified concurrently",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid parameters (dates not in the format YYYY-MM-DD or not a Monday, same source and target week, target week not in the future, include_menu not a boolean), or the source week has no slots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/slots/available": {
       "get": {
-        "summary": "List the slots a hiker can book for a party in a time range (any logged-in user)",
-        "description": "Returns the slots that start in [from, to), start at least 2 hours from now and have at least partySize free seats, ordered by start time. ",
+        "summary": "List the slots a hiker can book for a party in a time range (public)",
+        "description": "Public endpoint; no login is required. Returns the slots that start in [from, to), start at least 2 hours from now and have at least partySize free seats, ordered by start time, including the menu when assigned.",
         "parameters": [
           {
             "name": "partySize",
@@ -564,8 +618,96 @@
               }
             }
           },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/slots/menus": {
+      "get": {
+        "summary": "List the menus already defined in some slot, to reuse them (employee or warden)",
+        "description": "Distinct menus of past and future slots, ordered by the most recent slot using them. A reused menu is copied into the new slot: changing it later changes only that slot.",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "description": "Only menus containing this text (case insensitive)",
+            "schema": {
+              "type": "string",
+              "example": "polenta"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Max number of menus returned (default 20)",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "example": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Previous menus (empty array if none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PreviousMenu"
+                  }
+                }
+              }
+            }
+          },
           "401": {
             "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/slots/menus/preview": {
+      "post": {
+        "summary": "Check and format a menu without saving it (employee or warden)",
+        "description": "Useful for a live preview while the menu is written. Returns the normalized text and its parsed blocks.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Formatted menu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FormattedMenu"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           },
           "422": {
             "$ref": "#/components/responses/ValidationError"
@@ -586,7 +728,8 @@
         }
       ],
       "get": {
-        "summary": "Get a slot with its tables (employee or warden)",
+        "summary": "Get a slot with its meal times, menu and tables (public)",
+        "description": "No login is required. Returns any existing slot, including past or fully booked slots and slots inside the booking cutoff. menu is the menu text and menu_blocks its parsed form; menu is null and menu_blocks is empty when no menu is assigned.",
         "responses": {
           "200": {
             "description": "Slot",
@@ -598,11 +741,8 @@
               }
             }
           },
-          "401": {
-            "$ref": "#/components/responses/Unauthorized"
-          },
           "403": {
-            "$ref": "#/components/responses/Forbidden"
+            "description": "A logged-in user must complete the required first-login password change"
           },
           "404": {
             "description": "Slot not found",
@@ -697,6 +837,111 @@
           },
           "409": {
             "description": "The slot has reservations, or it is being modified concurrently",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/slots/{slot_id}/menu": {
+      "parameters": [
+        {
+          "name": "slot_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "summary": "Set or replace the menu of a slot that has not started yet (employee or warden)",
+        "description": "The menu is stored in the slot: if the same text is used by other slots, they are not changed.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MenuInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Slot with its new menu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Slot"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Slot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slot has already started (its menu is fixed), or it is being modified concurrently",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the menu of a slot that has not started yet (employee or warden)",
+        "responses": {
+          "204": {
+            "description": "Menu removed (also if the slot had no menu)"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Slot not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The slot has already started (its menu is fixed), or it is being modified concurrently",
             "content": {
               "application/json": {
                 "schema": {
@@ -1521,6 +1766,62 @@
           "total_seats": {
             "type": "integer",
             "example": 6
+          },
+          "menu": {
+            "type": "string",
+            "nullable": true,
+            "description": "Menu text (null if the slot has no menu)",
+            "example": "**Dinner**\n- Starters\n  - *Polenta* with cheese\n- Dessert: _strudel_"
+          },
+          "menu_blocks": {
+            "type": "array",
+            "description": "Parsed menu, to render it without parsing the text (empty if there is no menu)",
+            "items": {
+              "$ref": "#/components/schemas/MenuBlock"
+            }
+          }
+        }
+      },
+      "CopyWeekInput": {
+        "type": "object",
+        "required": [
+          "source_week_start",
+          "target_week_start"
+        ],
+        "properties": {
+          "source_week_start": {
+            "type": "string",
+            "format": "date",
+            "description": "Monday of the week to copy",
+            "example": "2030-07-01"
+          },
+          "target_week_start": {
+            "type": "string",
+            "format": "date",
+            "description": "Monday of the week to replace. Must be different from source_week_start and in the future",
+            "example": "2030-07-08"
+          },
+          "include_menu": {
+            "type": "boolean",
+            "default": false,
+            "description": "Also copy the menu of each slot"
+          }
+        }
+      },
+      "CopiedWeek": {
+        "type": "object",
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "example": "2030-07-08"
+          },
+          "slots": {
+            "type": "array",
+            "description": "The new slots of the target week, ordered by start time",
+            "items": {
+              "$ref": "#/components/schemas/Slot"
+            }
           }
         }
       },
@@ -1545,6 +1846,157 @@
             "type": "integer",
             "description": "Seats still free in the slot (always >= partySize)",
             "example": 10
+          },
+          "menu": {
+            "type": "string",
+            "nullable": true,
+            "description": "Menu text (omitted if the slot has no menu)",
+            "example": "**Dinner**\n- Starters\n  - *Polenta* with cheese\n- Dessert: _strudel_"
+          },
+          "menu_blocks": {
+            "type": "array",
+            "description": "Parsed menu, to render it without parsing the text (omitted if the slot has no menu)",
+            "items": {
+              "$ref": "#/components/schemas/MenuBlock"
+            }
+          }
+        }
+      },
+      "MenuInput": {
+        "type": "object",
+        "required": [
+          "menu"
+        ],
+        "properties": {
+          "menu": {
+            "type": "string",
+            "maxLength": 5000,
+            "description": "Free text with a subset of Markdown: **bold**, *italic* or _italic_, list items starting with '- ' (or '* ', '+ '), sub items indented by 2 spaces per level (at most 2 levels of sub items). A backslash escapes a marker (\\* \\_ \\- \\+ \\\\). Line breaks are kept, a blank line separates paragraphs and lists. Cannot be empty.",
+            "example": "**Dinner**\n- Starters\n  - *Polenta* with cheese\n- Dessert: _strudel_"
+          }
+        }
+      },
+      "FormattedMenu": {
+        "type": "object",
+        "properties": {
+          "menu": {
+            "type": "string",
+            "nullable": true,
+            "description": "Menu text (null if the slot has no menu)",
+            "example": "**Dinner**\n- Starters\n  - *Polenta* with cheese\n- Dessert: _strudel_"
+          },
+          "menu_blocks": {
+            "type": "array",
+            "description": "Parsed menu, to render it without parsing the text (empty if there is no menu)",
+            "items": {
+              "$ref": "#/components/schemas/MenuBlock"
+            }
+          }
+        }
+      },
+      "PreviousMenu": {
+        "type": "object",
+        "properties": {
+          "menu": {
+            "type": "string",
+            "nullable": true,
+            "description": "Menu text (null if the slot has no menu)",
+            "example": "**Dinner**\n- Starters\n  - *Polenta* with cheese\n- Dessert: _strudel_"
+          },
+          "menu_blocks": {
+            "type": "array",
+            "description": "Parsed menu, to render it without parsing the text (empty if there is no menu)",
+            "items": {
+              "$ref": "#/components/schemas/MenuBlock"
+            }
+          },
+          "last_used_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the most recent slot using this menu",
+            "example": "2030-07-01T19:00:00.000Z"
+          },
+          "used_in_slots": {
+            "type": "integer",
+            "description": "Number of slots using this menu",
+            "example": 3
+          }
+        }
+      },
+      "MenuBlock": {
+        "type": "object",
+        "description": "A paragraph ({ type: 'paragraph', content }) or a list ({ type: 'list', items })",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "paragraph",
+              "list"
+            ]
+          },
+          "content": {
+            "type": "array",
+            "description": "Only for paragraphs",
+            "items": {
+              "$ref": "#/components/schemas/MenuInline"
+            }
+          },
+          "items": {
+            "type": "array",
+            "description": "Only for lists",
+            "items": {
+              "$ref": "#/components/schemas/MenuListItem"
+            }
+          }
+        }
+      },
+      "MenuListItem": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MenuInline"
+            }
+          },
+          "children": {
+            "type": "array",
+            "description": "Sub items (empty if none)",
+            "items": {
+              "$ref": "#/components/schemas/MenuListItem"
+            }
+          }
+        }
+      },
+      "MenuInline": {
+        "type": "object",
+        "description": "Text ({ type: 'text', text }), bold or italic text ({ type: 'bold' | 'italic', content }) or a line break ({ type: 'line_break' })",
+        "required": [
+          "type"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "bold",
+              "italic",
+              "line_break"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "description": "Only for text"
+          },
+          "content": {
+            "type": "array",
+            "description": "Only for bold and italic",
+            "items": {
+              "$ref": "#/components/schemas/MenuInline"
+            }
           }
         }
       },

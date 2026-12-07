@@ -1,21 +1,13 @@
 import express from 'express';
 
 import { body, param } from 'express-validator';
-import validateRequest from '../middlewares/validateParams.js';
 
 import HikeDAO, { HikeError } from '../dao/HikeDAO.js';
-import { isHiker, isEmployee } from '../middlewares/auth.js';
+import { isEmployee, isHiker } from '../middlewares/auth.js';
+import validateRequest from '../middlewares/validateParams.js';
 
 const router = express.Router();
 const hikeDao = new HikeDAO();
-
-const hikeIdParam = param('hikeId').isUUID().withMessage('hikeId must be a valid UUID');
-
-//HTTP status of each hike error code
-const HIKE_ERROR_STATUS = {
-    NOT_FOUND: 404,
-    ALREADY_COMPLETED: 409,
-};
 
 const isZonedDateTime = (value) =>
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value);
@@ -70,8 +62,15 @@ router.get('/popular', isHiker, async (req, res, next) => {
         return next(err);
     }
 });
-      
-      
+
+const hikeIdParam = param('hikeId').isUUID().withMessage('hikeId must be a valid UUID');
+
+//HTTP status of each hike error code
+const HIKE_ERROR_STATUS = {
+    NOT_FOUND: 404,
+    ALREADY_COMPLETED: 409,
+};
+
 // GET /api/hikes/active
 //MH-21: an employee sees all the hikers currently on a hike (started and completed = false),
 //with destination, route, intermediate passage points and expected return time (date_time_end)

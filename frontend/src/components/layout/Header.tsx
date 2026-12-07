@@ -9,7 +9,10 @@ const navLinks = [
   // {path: "structure", label: "The structure"},
   // {path: "team", label: "Our team"},
   // {path: "services", label: "Services"},
-  {path: "book", label: "Book"},
+  // the availability check on the home page
+  {path: "/#book", label: "Book"},
+  {path: "/menus", label: "Meals and Menus"},
+  {path: "/hikes", label: "Hikes"},
 ];
 
 export default function Header() {

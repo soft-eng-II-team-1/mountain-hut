@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from "react";
+import {Link} from "react-router";
 import PageHeader from "../components/PageHeader";
 import NewSlotModal from "../components/NewSlotModal";
 import {getAllTables, getSlots, updateSlot} from "../../../api/slots";
@@ -126,6 +127,15 @@ export default function TimeSlotManagementPage() {
       <PageHeader
         title="Time Slot and Capacity Management"
         subtitle="Dashboard for actual schedule allocation and capacity assignments."
+        action={
+          // MH-09: copy a whole week of slots into other weeks
+          <Link
+            to="repeat"
+            className="rounded-md bg-[#24414f] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#1c3440]"
+          >
+            Repeat Weekly Schedule
+          </Link>
+        }
       />
 
       <section className="rounded-lg border border-gray-200 bg-white p-6 shadow-sm md:p-8">

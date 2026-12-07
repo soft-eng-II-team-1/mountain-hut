@@ -53,7 +53,7 @@ export default function ForgotPasswordPage() {
     setErrors(e);
     if (Object.keys(e).length) return;
 
-    run(async () => {
+    void run(async () => {
       await authApi.requestPasswordReset(email.trim());
       toast.info("If an account exists for this email, a code has been sent.");
       setStep("reset");
@@ -70,7 +70,7 @@ export default function ForgotPasswordPage() {
     if (Object.keys(e).length) return;
 
     // the backend has no separate check, the code is verified together with the new password
-    run(async () => {
+    void run(async () => {
       try {
         await authApi.resetPassword(email.trim(), code.trim(), password);
       } catch (err) {

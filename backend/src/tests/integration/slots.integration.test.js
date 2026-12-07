@@ -15,18 +15,31 @@ const { default: request } = await import('supertest');
 const { default: app } = await import('../../app.js');
 const { default: UserDAO } = await import('../../dao/UserDAO.js');
 const { prisma } = await import('../../../prisma.client.ts');
+const { weekBounds } = await import('../../services/hutTime.js');
 
 const DAY = 24 * 60 * 60 * 1000;
+const HOUR = 60 * 60 * 1000;
+const CLEANUP_DAYS = 100;
 const stamp = Date.now();
 
 const employee = { email: `employee.slots.${stamp}@test.it`, password: 'employee123' };
 const warden = { email: `warden.slots.${stamp}@test.it`, password: 'warden123' };
 const hiker = { email: `hiker.slots.${stamp}@test.it`, password: 'password123' };
+// Hiker created by the staff (MH-07): must change the generated password before using the system
+const firstLoginHiker = { email: `first.login.slots.${stamp}@test.it`, password: 'generated123' };
 
 // Slots cannot overlap with any other slot in the DB (seed included), so the test slots are on a
-// day far in the future, different for each run. Everything in [BASE, BASE + 10 days) is removed at the end
+// day far in the future, different for each run. Everything in the test window is removed at the end
 const BASE = Date.UTC(2090, 0, 1) + (stamp % 10000) * DAY;
 const at = (day, hour, minute = 0) => new Date(BASE + day * DAY + (hour * 60 + minute) * 60 * 1000).toISOString();
+const mondayInTestWeek = (weekOffset) => {
+    const daysUntilMonday = (8 - new Date(BASE).getUTCDay()) % 7;
+    return new Date(BASE + (daysUntilMonday + weekOffset * 7) * DAY).toISOString().slice(0, 10);
+};
+const weekAt = (weekStart, dayOffset, hour, minute = 0) => {
+    const start = weekBounds(weekStart).start;
+    return new Date(start.getTime() + dayOffset * DAY + hour * HOUR + minute * 60 * 1000).toISOString();
+};
 
 const tableIds = {};
 
@@ -51,6 +64,12 @@ const slotBody = (start, end, tableKeys) => ({
     table_ids: tableKeys.map((key) => tableIds[key]),
 });
 
+const copyWeekBody = (source, target, includeMenu) => ({
+    source_week_start: source,
+    target_week_start: target,
+    include_menu: includeMenu,
+});
+
 // Helper: table ids linked to a slot in the DB
 const linkedTables = async (slotId) => {
     const rows = await prisma.slot_table.findMany({ where: { slot_id: slotId } });
@@ -62,6 +81,7 @@ beforeAll(async () => {
     await userDao.createUser({ name: 'Test', surname: 'Employee', ...employee, role: 'employee' });
     await userDao.createUser({ name: 'Test', surname: 'Warden', ...warden, role: 'warden' });
     await userDao.createUser({ name: 'Test', surname: 'Hiker', ...hiker });
+    await userDao.createUser({ name: 'Test', surname: 'FirstLogin', ...firstLoginHiker, first_login: true });
 
     await createTable('A', 4);
     await createTable('B', 2);
@@ -70,13 +90,13 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-    const testSlots = { date_time_start: { gte: new Date(BASE), lt: new Date(BASE + 10 * DAY) } };
+    const testSlots = { date_time_start: { gte: new Date(BASE), lt: new Date(BASE + CLEANUP_DAYS * DAY) } };
     await prisma.reservation_table.deleteMany({ where: { reservation: { slot: testSlots } } });
     await prisma.reservation.deleteMany({ where: { slot: testSlots } });
     await prisma.slot_table.deleteMany({ where: { slot: testSlots } });
     await prisma.slot.deleteMany({ where: testSlots });
     await prisma.table.deleteMany({ where: { table_id: { in: Object.values(tableIds) } } });
-    await prisma.user.deleteMany({ where: { email: { in: [employee.email, warden.email, hiker.email] } } });
+    await prisma.user.deleteMany({ where: { email: { in: [employee.email, warden.email, hiker.email, firstLoginHiker.email] } } });
     await prisma.$disconnect();
 });
 
@@ -251,6 +271,58 @@ describe('GET /api/slots/available', () => {
     });
 });
 
+// MH-11: anyone can see the meal times and the menu of a slot
+describe('Meal details', () => {
+    let staffView;
+
+    beforeAll(async () => {
+        const employeeAgent = await loginAs(employee);
+        const created = await employeeAgent.post('/api/slots')
+            .send(slotBody(at(10, 19), at(10, 21), ['B'])).expect(201);
+        staffView = (await employeeAgent.put(`/api/slots/${created.body.slot_id}/menu`)
+            .send({ menu: '- Polenta with mushrooms\n- Apple cake' }).expect(200)).body;
+    });
+
+    it('shows the meal times and the menu of a slot without logging in, and to hikers', async () => {
+        const anonymous = await request(app).get(`/api/slots/${staffView.slot_id}`).expect(200);
+        const hikerAgent = await loginAs(hiker);
+        const asHiker = await hikerAgent.get(`/api/slots/${staffView.slot_id}`).expect(200);
+
+        expect(anonymous.body).toMatchObject({
+            date_time_start: at(10, 19),
+            date_time_end: at(10, 21),
+            menu: staffView.menu,
+            menu_blocks: staffView.menu_blocks,
+        });
+        expect(anonymous.body.menu_blocks).not.toHaveLength(0);
+        expect(asHiker.body).toEqual(anonymous.body);
+        await request(app).get(`/api/slots/${crypto.randomUUID()}`).expect(404);
+    });
+
+    it('shows the menu in the available slots of a party', async () => {
+        const res = await request(app)
+            .get(`/api/slots/available?partySize=2&from=${at(10, 0)}&to=${at(11, 0)}`)
+            .expect(200);
+
+        expect(res.body).toEqual([{
+            slot_id: staffView.slot_id,
+            date_time_start: at(10, 19),
+            date_time_end: at(10, 21),
+            free_seats: 2,
+            menu: staffView.menu,
+            menu_blocks: staffView.menu_blocks,
+        }]);
+    });
+
+    it('responds 403 to a user who has not changed the first-login password yet', async () => {
+        const agent = await loginAs(firstLoginHiker);
+
+        const res = await agent.get(`/api/slots/${staffView.slot_id}`).expect(403);
+
+        expect(res.body.code).toBe('PASSWORD_CHANGE_REQUIRED');
+    });
+});
+
 describe('PUT /api/slots/:slotId', () => {
     let slotId;
 
@@ -373,5 +445,194 @@ describe('DELETE /api/slots/:slotId', () => {
     it('responds 422 if the slot id is not valid', async () => {
         const agent = await loginAs(employee);
         await agent.delete('/api/slots/not-a-uuid').expect(422);
+    });
+});
+
+describe('POST /api/slots/copy-week', () => {
+    it('copies all the slots of a week to another week', async () => {
+        const agent = await loginAs(employee);
+        const sourceWeek = mondayInTestWeek(2);
+        const targetWeek = mondayInTestWeek(3);
+        const sourceOne = await agent.post('/api/slots').send(slotBody(
+            weekAt(sourceWeek, 0, 12),
+            weekAt(sourceWeek, 0, 13),
+            ['A', 'C'],
+        )).expect(201);
+        await prisma.slot.update({ where: { slot_id: sourceOne.body.slot_id }, data: { menu: 'Lunch menu' } });
+
+        const sourceTwo = await agent.post('/api/slots').send(slotBody(
+            weekAt(sourceWeek, 1, 18),
+            weekAt(sourceWeek, 1, 19),
+            ['D'],
+        )).expect(201);
+        await prisma.slot.update({ where: { slot_id: sourceTwo.body.slot_id }, data: { menu: 'Dinner menu' } });
+
+        const oldTarget = await agent.post('/api/slots').send(slotBody(
+            weekAt(targetWeek, 0, 12),
+            weekAt(targetWeek, 0, 13),
+            ['B'],
+        )).expect(201);
+
+        const res = await agent.post('/api/slots/copy-week')
+            .send(copyWeekBody(sourceWeek, targetWeek, true))
+            .expect(201);
+
+        expect(res.body.week_start).toBe(targetWeek);
+        expect(res.body.slots.map((slot) => slot.date_time_start)).toEqual([
+            weekAt(targetWeek, 0, 12),
+            weekAt(targetWeek, 1, 18),
+        ]);
+        expect(res.body.slots.map((slot) => slot.menu)).toEqual(['Lunch menu', 'Dinner menu']);
+        expect(res.body.slots.map((slot) => slot.total_seats)).toEqual([10, 8]);
+        expect(await linkedTables(res.body.slots[0].slot_id)).toEqual([tableIds.A, tableIds.C].sort());
+        expect(await linkedTables(res.body.slots[1].slot_id)).toEqual([tableIds.D]);
+        expect(await prisma.slot.findUnique({ where: { slot_id: oldTarget.body.slot_id } })).toBeNull();
+    });
+
+    it('does not copy the menu if include_menu is false', async () => {
+        const agent = await loginAs(employee);
+        const sourceWeek = mondayInTestWeek(4);
+        const targetWeek = mondayInTestWeek(5);
+        const source = await agent.post('/api/slots').send(slotBody(
+            weekAt(sourceWeek, 0, 19),
+            weekAt(sourceWeek, 0, 20),
+            ['D'],
+        )).expect(201);
+        await prisma.slot.update({ where: { slot_id: source.body.slot_id }, data: { menu: 'Do not copy' } });
+
+        const res = await agent.post('/api/slots/copy-week')
+            .send(copyWeekBody(sourceWeek, targetWeek, false))
+            .expect(201);
+
+        expect(res.body.week_start).toBe(targetWeek);
+        expect(res.body.slots).toHaveLength(1);
+        expect(res.body.slots[0].date_time_start).toBe(weekAt(targetWeek, 0, 19));
+        expect(res.body.slots[0].menu).toBeNull();
+        expect(await prisma.slot.findUnique({ where: { slot_id: res.body.slots[0].slot_id } })).toMatchObject({ menu: null });
+    });
+
+    it('responds 422 if the source week is empty', async () => {
+        const agent = await loginAs(employee);
+        const sourceWeek = mondayInTestWeek(6);
+        const targetWeek = mondayInTestWeek(7);
+
+        const res = await agent.post('/api/slots/copy-week')
+            .send(copyWeekBody(sourceWeek, targetWeek, false))
+            .expect(422);
+
+        expect(res.body.error).toBe('The week to copy has no slots');
+    });
+
+    it('responds 409 and preserves the target week if it has reservations', async () => {
+        const employeeAgent = await loginAs(employee);
+        const sourceWeek = mondayInTestWeek(8);
+        const targetWeek = mondayInTestWeek(9);
+        await employeeAgent.post('/api/slots').send(slotBody(
+            weekAt(sourceWeek, 0, 12),
+            weekAt(sourceWeek, 0, 13),
+            ['A'],
+        )).expect(201);
+        const target = await employeeAgent.post('/api/slots').send(slotBody(
+            weekAt(targetWeek, 0, 12),
+            weekAt(targetWeek, 0, 13),
+            ['B'],
+        )).expect(201);
+
+        const hikerAgent = await loginAs(hiker);
+        await hikerAgent.post(`/api/slots/${target.body.slot_id}/reservations`).send({ people: 1 }).expect(201);
+
+        const res = await employeeAgent.post('/api/slots/copy-week')
+            .send(copyWeekBody(sourceWeek, targetWeek, false))
+            .expect(409);
+
+        expect(res.body.error).toBe('Cannot replace the schedule of a week that has reservations');
+        expect(await prisma.slot.findUnique({ where: { slot_id: target.body.slot_id } })).not.toBeNull();
+        expect(await linkedTables(target.body.slot_id)).toEqual([tableIds.B]);
+    });
+
+    it('responds 409 if a copied slot overlaps one outside the target week', async () => {
+        const agent = await loginAs(employee);
+        const sourceWeek = mondayInTestWeek(10);
+        const targetWeek = mondayInTestWeek(11);
+        const sourceBounds = weekBounds(sourceWeek);
+        const targetBounds = weekBounds(targetWeek);
+        await agent.post('/api/slots').send(slotBody(
+            new Date(sourceBounds.end.getTime() - 30 * 60 * 1000).toISOString(),
+            new Date(sourceBounds.end.getTime() + 90 * 60 * 1000).toISOString(),
+            ['A'],
+        )).expect(201);
+        await agent.post('/api/slots').send(slotBody(
+            new Date(targetBounds.end.getTime() + 30 * 60 * 1000).toISOString(),
+            new Date(targetBounds.end.getTime() + 120 * 60 * 1000).toISOString(),
+            ['B'],
+        )).expect(201);
+
+        const res = await agent.post('/api/slots/copy-week')
+            .send(copyWeekBody(sourceWeek, targetWeek, false))
+            .expect(409);
+
+        expect(res.body.error).toBe('The slot overlaps with an existing slot');
+    });
+
+    it('responds 422 if the source week is not a date', async () => {
+        const agent = await loginAs(employee);
+        const body = copyWeekBody('not-a-date', mondayInTestWeek(1), false);
+
+        await agent.post('/api/slots/copy-week').send(body).expect(422);
+    });
+
+    it('responds 422 if the target week is not a date', async () => {
+        const agent = await loginAs(employee);
+        const body = copyWeekBody(mondayInTestWeek(0), 'not-a-date', false);
+
+        await agent.post('/api/slots/copy-week').send(body).expect(422);
+    });
+
+    it('responds 422 if the target week is not in the future', async () => {
+        const agent = await loginAs(employee);
+        const body = copyWeekBody(mondayInTestWeek(0), '2020-07-06', false);
+
+        await agent.post('/api/slots/copy-week').send(body).expect(422);
+    });
+
+    it('responds 422 if the source week does not start on a Monday', async () => {
+        const agent = await loginAs(employee);
+        const body = copyWeekBody('2030-07-02', '2030-07-08', false); // Tuesday
+
+        await agent.post('/api/slots/copy-week').send(body).expect(422);
+    });
+
+    it('responds 422 if the target week does not start on a Monday', async () => {
+        const agent = await loginAs(employee);
+        const body = copyWeekBody('2030-07-01', '2030-07-10', false); // Wednesday
+
+        await agent.post('/api/slots/copy-week').send(body).expect(422);
+    });
+
+    it('responds 422 if the source week is the same as the target week', async () => {
+        const agent = await loginAs(employee);
+        const sourceWeek = mondayInTestWeek(0);
+        const body = copyWeekBody(sourceWeek, sourceWeek, false);
+
+        await agent.post('/api/slots/copy-week').send(body).expect(422);
+    });
+
+    it('responds 422 if include_menu is not a boolean', async () => {
+        const agent = await loginAs(employee);
+        const body = copyWeekBody(mondayInTestWeek(0), mondayInTestWeek(1), 'not-a-boolean');
+
+        await agent.post('/api/slots/copy-week').send(body).expect(422);
+    });
+
+    it('responds 401 if not logged in', async () => {
+        const body = copyWeekBody('2030-07-01', '2030-07-08', false);
+        await request(app).post('/api/slots/copy-week').send(body).expect(401);
+    });
+
+    it('responds 403 if logged in as hiker', async () => {
+        const agent = await loginAs(hiker);
+        const body = copyWeekBody('2030-07-01', '2030-07-08', false);
+
+        await agent.post('/api/slots/copy-week').send(body).expect(403);
     });
 });

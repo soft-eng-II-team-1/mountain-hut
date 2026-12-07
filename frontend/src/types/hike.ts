@@ -1,0 +1,42 @@
+// POST /api/hikes body (MH-20)
+export type HikeInput = {
+  destination: string;
+  route: string;
+  waypoints: string[];
+  // ISO date-times with timezone, both in the future
+  date_time_start: string;
+  date_time_end: string;
+};
+
+// A hike of the logged-in hiker, as GET /api/hikes/current answers (MH-22)
+export type Hike = HikeInput & {
+  hike_id: string;
+  completed: boolean;
+  // the departure time has passed
+  started: boolean;
+};
+
+// PATCH /api/hikes/:hikeId/complete answer: a hike completed before it
+// started counts as cancelled
+export type CompletedHike = Hike & {cancelled: boolean};
+
+// GET /api/hikes/popular: predefined routes the hiker can pick from
+export type PopularHike = {
+  popular_hike_id: string;
+  destination: string;
+  route: string;
+  waypoints: string[];
+};
+
+// GET /api/hikes/active (MH-21, employees): a hike in progress with the hiker on it
+export type ActiveHike = HikeInput & {
+  hike_id: string;
+  hiker: {
+    user_id: string;
+    name: string;
+    surname: string;
+    email: string;
+    phone: string | null;
+    emergency_contact: string | null;
+  };
+};
