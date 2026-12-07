@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 
 // Transaction client mock: the same object is used as "tx" inside $transaction
 const tx = {
-    slot: { findFirst: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn() },
+    slot: { findMany: jest.fn(), findFirst: jest.fn(), findUnique: jest.fn(), create: jest.fn(), update: jest.fn(), delete: jest.fn(), deleteMany: jest.fn() },
     table: { count: jest.fn() },
     slot_table: { createMany: jest.fn(), deleteMany: jest.fn() },
     reservation: { findFirst: jest.fn() },
@@ -69,6 +69,8 @@ describe('SlotDAO.getSlots', () => {
                 { table_id: 'id-T10', number: 'T10', seats: 2 },
             ],
             total_seats: 12,
+            menu: null,
+            menu_blocks: []
         }]);
     });
 
@@ -98,6 +100,83 @@ describe('SlotDAO.getSlotById', () => {
         prismaMock.slot.findUnique.mockResolvedValue(null);
 
         await expect(slotDao.getSlotById(SLOT_ID)).rejects.toMatchObject({ code: 'SLOT_NOT_FOUND' });
+    });
+});
+
+describe('SlotDAO.getAvailableSlots', () => {
+    const now = new Date('2030-07-01T08:00:00Z');
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('filters slots by free seats and returns the available-seat count', async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        prismaMock.slot.findMany.mockResolvedValue([
+            {
+                slot_id: 'available-slot',
+                date_time_start: new Date('2030-07-01T12:00:00Z'),
+                date_time_end: new Date('2030-07-01T13:00:00Z'),
+                slot_table: [{ table: { seats: 4 } }, { table: { seats: 4 } }],
+                reservation: [{ reservation_table: [{ seats_reserved: 3 }] }],
+            },
+            {
+                slot_id: 'too-small-slot',
+                date_time_start: new Date('2030-07-01T14:00:00Z'),
+                date_time_end: new Date('2030-07-01T15:00:00Z'),
+                slot_table: [{ table: { seats: 6 } }],
+                reservation: [{ reservation_table: [{ seats_reserved: 3 }] }],
+            },
+        ]);
+
+        const slots = await slotDao.getAvailableSlots({ partySize: 4 });
+
+        expect(slots).toEqual([{
+            slot_id: 'available-slot',
+            date_time_start: new Date('2030-07-01T12:00:00Z'),
+            date_time_end: new Date('2030-07-01T13:00:00Z'),
+            free_seats: 5,
+        }]);
+        expect(prismaMock.slot.findMany).toHaveBeenCalledWith({
+            where: { date_time_start: { gt: new Date('2030-07-01T10:00:00Z') } },
+            include: {
+                slot_table: { include: { table: true } },
+                reservation: { include: { reservation_table: true } },
+            },
+            orderBy: { date_time_start: 'asc' },
+        });
+    });
+
+    it('uses the later of the two-hour threshold and from, and applies to as an exclusive bound', async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        prismaMock.slot.findMany.mockResolvedValue([]);
+        const from = new Date('2030-07-01T11:00:00Z');
+        const to = new Date('2030-07-01T18:00:00Z');
+
+        await slotDao.getAvailableSlots({ from, to });
+
+        expect(prismaMock.slot.findMany.mock.calls[0][0].where).toEqual({
+            date_time_start: { gt: from, lt: to },
+        });
+    });
+
+    it('uses the two-hour threshold when from is earlier and defaults partySize to one', async () => {
+        jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+        prismaMock.slot.findMany.mockResolvedValue([{
+            slot_id: SLOT_ID,
+            date_time_start: new Date('2030-07-01T11:00:00Z'),
+            date_time_end: END,
+            slot_table: [{ table: { seats: 1 } }],
+            reservation: [],
+        }]);
+
+        const slots = await slotDao.getAvailableSlots({ from: new Date('2030-07-01T09:00:00Z') });
+
+        expect(prismaMock.slot.findMany.mock.calls[0][0].where).toEqual({
+            date_time_start: { gt: new Date('2030-07-01T10:00:00Z') },
+        });
+        expect(slots).toHaveLength(1);
+        expect(slots[0].free_seats).toBe(1);
     });
 });
 
@@ -213,6 +292,16 @@ describe('SlotDAO.updateSlot', () => {
         expect(tx.slot.update).not.toHaveBeenCalled();
     });
 
+    it('throws if the times of a slot that has already started change', async () => {
+        setupValidSlot(1);
+        const past = new Date(Date.now() - 60 * 60 * 1000);
+        tx.slot.findUnique.mockResolvedValue({ ...dbSlot(['T1', 4]), date_time_start: past, date_time_end: END });
+
+        await expect(slotDao.updateSlot(SLOT_ID, { start: START, end: END, tableIds: ['id-T1'] }))
+            .rejects.toMatchObject({ code: 'SLOT_STARTED' });
+        expect(tx.slot.update).not.toHaveBeenCalled();
+    });
+
     it('lets the tables of a slot with reservations change if the times stay the same', async () => {
         setupValidSlot(2);
         tx.reservation.findFirst.mockResolvedValue({ reservation_id: 'r-1', slot_id: SLOT_ID });
@@ -288,5 +377,114 @@ describe('SlotDAO.deleteSlot', () => {
 
         await expect(slotDao.deleteSlot(SLOT_ID)).rejects.toMatchObject({ code: 'HAS_RESERVATIONS' });
         expect(tx.slot.delete).not.toHaveBeenCalled();
+    });
+});
+
+describe('SlotDAO.copyWeek', () => {
+    it('copies all slots from the source week to the target week', async () => {
+        const sourceWeekStart = '2030-07-01';
+        const targetWeekStart = '2030-07-15';
+        const sourceSlots = [
+            {
+                slot_id: 'source-1',
+                date_time_start: new Date('2030-07-01T10:00:00Z'),
+                date_time_end: new Date('2030-07-01T11:00:00Z'),
+                menu: 'Lunch',
+                slot_table: [{ table_id: 'id-T1' }],
+            },
+            {
+                slot_id: 'source-2',
+                date_time_start: new Date('2030-07-02T12:00:00Z'),
+                date_time_end: new Date('2030-07-02T13:00:00Z'),
+                menu: 'Dinner',
+                slot_table: [{ table_id: 'id-T2' }],
+            },
+        ];
+        tx.slot.findMany
+            .mockResolvedValueOnce(sourceSlots)
+            .mockResolvedValueOnce([{ slot_id: 'old-target-slot' }])
+            .mockResolvedValueOnce([dbSlot(['T1', 4]), dbSlot(['T2', 2])]);
+
+        const result = await slotDao.copyWeek({ sourceWeekStart, targetWeekStart });
+
+        expect(tx.slot.findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+            where: { date_time_start: { gte: expect.any(Date), lt: expect.any(Date) } },
+            include: { slot_table: true },
+            orderBy: { date_time_start: 'asc' },
+        }));
+        expect(tx.slot.create).toHaveBeenCalledTimes(2);
+        expect(tx.slot.create.mock.calls[0][0].data).toMatchObject({
+            date_time_start: new Date('2030-07-15T10:00:00Z'),
+            date_time_end: new Date('2030-07-15T11:00:00Z'),
+            menu: null,
+        });
+        expect(tx.slot.create.mock.calls[1][0].data).toMatchObject({
+            date_time_start: new Date('2030-07-16T12:00:00Z'),
+            date_time_end: new Date('2030-07-16T13:00:00Z'),
+            menu: null,
+        });
+        expect(tx.slot_table.createMany.mock.calls[0][0].data)
+            .toEqual([expect.objectContaining({ table_id: 'id-T1' })]);
+        expect(tx.slot_table.createMany.mock.calls[1][0].data)
+            .toEqual([expect.objectContaining({ table_id: 'id-T2' })]);
+        expect(tx.slot_table.deleteMany).toHaveBeenCalledWith({ where: { slot_id: { in: ['old-target-slot'] } } });
+        expect(tx.slot.deleteMany).toHaveBeenCalledWith({ where: { slot_id: { in: ['old-target-slot'] } } });
+        expect(result).toMatchObject({ week_start: targetWeekStart, slots: expect.any(Array) });
+        expect(result.slots).toHaveLength(2);
+    });
+
+    it('copies menus only when requested', async () => {
+        tx.slot.findMany
+            .mockResolvedValueOnce([{
+                slot_id: 'source-1',
+                date_time_start: new Date('2030-07-01T10:00:00Z'),
+                date_time_end: new Date('2030-07-01T11:00:00Z'),
+                menu: 'Lunch',
+                slot_table: [],
+            }])
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([dbSlot()]);
+
+        await slotDao.copyWeek({
+            sourceWeekStart: '2030-07-01',
+            targetWeekStart: '2030-07-15',
+            includeMenu: true,
+        });
+
+        expect(tx.slot.create).toHaveBeenCalledWith({
+            data: expect.objectContaining({ menu: 'Lunch' }),
+        });
+    });
+
+    it('throws if the source week has no slots', async () => {
+        tx.slot.findMany.mockResolvedValueOnce([]);
+
+        await expect(slotDao.copyWeek({ sourceWeekStart: '2030-07-01', targetWeekStart: '2030-07-15' }))
+            .rejects.toMatchObject({ code: 'SOURCE_WEEK_EMPTY' });
+    });
+
+    it('throws if the target week has already reservations', async () => {
+        tx.slot.findMany
+            .mockResolvedValueOnce([{
+                slot_id: 'source-1',
+                date_time_start: new Date('2030-07-01T10:00:00Z'),
+                date_time_end: new Date('2030-07-01T11:00:00Z'),
+                slot_table: [{ table_id: 'id-T1' }],
+            }])
+            .mockResolvedValueOnce([{ slot_id: 'target-slot' }]);
+        tx.reservation.findFirst.mockResolvedValue({ reservation_id: 'r-1', slot_id: SLOT_ID });
+
+        await expect(slotDao.copyWeek({ sourceWeekStart: '2030-07-01', targetWeekStart: '2030-07-15' }))
+            .rejects.toMatchObject({ code: 'HAS_RESERVATIONS' });
+        expect(tx.reservation.findFirst).toHaveBeenCalledWith({ where: { slot_id: { in: ['target-slot'] } } });
+        expect(tx.slot.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('throws on concurrent update errors', async () => {
+        prismaMock.$transaction.mockRejectedValue(Object.assign(new Error('write conflict'), { code: 'P2034' }));
+
+        await expect(slotDao.copyWeek({ sourceWeekStart: '2030-07-01', targetWeekStart: '2030-07-15' }))
+            .rejects.toMatchObject({ code: 'CONCURRENT_UPDATE' });
+        expect(prismaMock.$transaction).toHaveBeenCalledTimes(3);
     });
 });

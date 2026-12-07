@@ -316,4 +316,22 @@ router.get('/reservations/user/active', isHiker, async (req, res) => {
     }
 });
 
+// DELETE /api/reservations/:reservationId
+// Deletes a reservation of the logged hiker
+router.delete('/reservations/:reservationId', isHiker, param('reservationId').isUUID().withMessage('reservationId must be a valid UUID'), validateRequest, async (req, res) => {
+    try {
+        const { reservationId } = req.params;
+
+        await ReservationDAO.deleteReservation(reservationId, req.user.user_id);
+
+        res.status(200).json({ message: "Reservation deleted successfully" });
+    } catch (error) {
+        if (error instanceof ReservationError) {
+            return res.status(RESERVATION_ERROR_STATUS[error.code] ?? 500).json({ error: error.message });
+        }
+
+        res.status(500).json({ error: error.message });
+    }
+});
+
 export default router;
