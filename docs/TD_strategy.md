@@ -1,6 +1,6 @@
 # Technical Debt Management Strategy
 
-## 1. Current state (baseline at Sprint 3)
+## 1. State at the beginning of Sprint 3
 
 Snapshot of the overall code on SonarQube Cloud:
 
