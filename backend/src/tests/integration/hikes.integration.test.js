@@ -290,6 +290,7 @@ describe('MH-20 - register a hike', () => {
             ...payload, hike_id: response.body.hike_id, hiker_id: users.anna.user_id, completed: false,
             date_time_start: new Date(payload.date_time_start),
             date_time_end: new Date(payload.date_time_end),
+            party_size: 1,
         });
         expect(await hikesOf('bruno')).toEqual([]);
     });
