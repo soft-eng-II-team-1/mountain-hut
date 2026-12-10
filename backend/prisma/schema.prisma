@@ -115,8 +115,42 @@ model hike {
   date_time_start DateTime  @db.Timestamptz(6)
   date_time_end   DateTime  @db.Timestamptz(6)
   completed       Boolean   @default(false)
+  party_size      Int       @default(1)
   hiker_id        String    @db.Uuid
   hiker           user      @relation(fields: [hiker_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  notifications   hike_notification[]
+  people          hike_people[]
+}
+
+model hike_people {
+  id              String    @id @db.Uuid
+  name            String
+  surname         String
+  phone           String?
+  hike_id         String    @db.Uuid
+  hike            hike      @relation(fields: [hike_id], references: [hike_id], onDelete: Cascade)
+}
+
+enum hike_notification_stage {
+  overdue_2_hours
+  overdue_3_hours
+  overdue_4_hours
+  overdue_5_hours
+  overdue_6_hours
+  returned
+}
+
+model hike_notification {
+  notification_id String                  @id @db.Uuid
+  stage            hike_notification_stage  
+  created_at      DateTime                @default(now()) @db.Timestamptz(6)
+  email_sent_at   DateTime?               @db.Timestamptz(6)
+  attempts        Int                     @default(0)
+  last_error      String?
+  hike_id         String                  @db.Uuid
+  hike            hike                    @relation(fields: [hike_id], references: [hike_id], onDelete: Cascade)
+
+  @@unique([hike_id, stage], map: "hike_notification_hike_id_stage_key")
 }
 
 model popular_hike {
