@@ -24,19 +24,17 @@ const EDIT_INFO = [
     'Reservations can be modified up to 48 hours before the booked time slot, subject to table availability.',
 ];
 
-//text that change between reservation confirmation of a new booking (MH-3) and reservation confirmation of an update (MH-6)
-
-//TO BE REWRITTEN ONCE THE EMAIL TEMPALTE IS DONE - FOR NOW THERE ARE PLACEHOLDERS FOR THE UPDATE EMAIL
+// Booking confirmation (MH-03) and reservation modification notification (MH-14).
 const EMAIL_TEXT = {
   created: {
     subject: 'Mountain Hut - Booking confirmation',
     title: 'Booking confirmed',
     intro: `your table at ${HUT_NAME} is booked. Here are the details:`,
   }, 
-  modified: { //PLACEHOLDERS 
+  modified: {
     subject: 'Mountain Hut - Booking updated',
     title: 'Booking updated',
-    intro: `your table at ${HUT_NAME} has been updated. Here are the new details:`,
+    intro: `your reservation at ${HUT_NAME} has been updated. Please review the complete reservation details below and adjust your trip plans as needed. All times are shown in hut local time (Europe/Rome).`,
   }
 }
 
