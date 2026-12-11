@@ -120,7 +120,7 @@ router.put('/reservations/:reservationId/people', isEmployee, async (req, res) =
             return res.status(422).json({ errors: [{ field: 'reservationId', message: 'reservationId must be a valid UUID' }] });
         }
         const value = req.body?.people;
-        const people = ['number', 'string'].includes(typeof value) ? Number(value) : NaN;
+        const people = ['number', 'string'].includes(typeof value) ? Number(value) : Number.NaN;
         if (!Number.isSafeInteger(people) || people <= 0) {
             return res.status(422).json({ errors: [{ field: 'people', message: 'people must be a positive integer' }] });
         }
