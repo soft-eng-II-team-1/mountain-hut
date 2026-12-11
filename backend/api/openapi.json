@@ -1236,6 +1236,43 @@
         }
       }
     },
+    "/api/hikes/overdue": {
+      "get": {
+        "summary": "Access overdue parties and emergency information (warden only)",
+        "description": "MH-25. Requires an authenticated warden session; hikers and employees receive 403. Returns only incomplete hikes (completed = false) that have started (date_time_start <= now) and whose expected return has strictly passed (date_time_end < now), using one server-side timestamp. Overdue detection is independent of notification records, delivery and escalation delays. Ordered by expected return time ascending, then departure time ascending. Includes destination, route, waypoints, departure/return times, stored party size, known companions and the registering hiker's contact, emergency contact and general notes. No request body or query parameters are required. Returned/cancelled hikes are excluded. Party data is read from the existing schema; this endpoint does not register companions or change any hike.",
+        "responses": {
+          "200": {
+            "description": "Overdue hikes with emergency details; an empty array when none qualify.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/OverdueHike"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/hikes/active": {
       "get": {
         "summary": "List active hikes (employee only)",
@@ -2155,6 +2192,91 @@
             "example": "Marco Verdi +39 333 7654321"
           }
         }
+      },
+      "OverdueHike": {
+        "description": "An incomplete hike past its expected return time, with rescue-relevant information. Party size includes the registering hiker and people contains companions only. Known-member lists may be incomplete. Companion capture is supplied by MH-23, which need not be merged to read existing records. The schema default of 1 cannot distinguish an omitted size from a declared solo hike; return the stored value without inferring an exact size from the partial companion list.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ActiveHike"
+          },
+          {
+            "type": "object",
+            "required": [
+              "hike_id",
+              "destination",
+              "route",
+              "waypoints",
+              "date_time_start",
+              "date_time_end",
+              "hiker",
+              "party_size",
+              "people"
+            ],
+            "properties": {
+              "party_size": {
+                "type": "integer",
+                "description": "Stored total including the registering hiker; defaults to 1 when no size was provided.",
+                "example": 4
+              },
+              "people": {
+                "type": "array",
+                "description": "Known companions, excluding the registering hiker; [] when no details are stored. A partial list does not imply a smaller party. List order is not guaranteed.",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "surname",
+                    "phone"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "example": "Anna"
+                    },
+                    "surname": {
+                      "type": "string",
+                      "example": "Rossi"
+                    },
+                    "phone": {
+                      "type": "string",
+                      "nullable": true,
+                      "example": "+39 3331234567"
+                    }
+                  }
+                }
+              },
+              "hiker": {
+                "description": "Registering hiker's current profile contacts. Phone, emergency_contact and notes may be null. emergency_contact is free text, not a structured contact object. Notes are general profile notes, not structured medical information. Companions have no separate emergency-contact fields.",
+                "allOf": [
+                  {
+                    "$ref": "#/components/schemas/HikeHiker"
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "user_id",
+                      "name",
+                      "surname",
+                      "email",
+                      "phone",
+                      "emergency_contact",
+                      "notes"
+                    ],
+                    "properties": {
+                      "notes": {
+                        "type": "string",
+                        "nullable": true,
+                        "maxLength": 256,
+                        "description": "Optional general profile notes.",
+                        "example": null
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
       },
       "ActiveHike": {
         "type": "object",
