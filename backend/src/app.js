@@ -105,6 +105,7 @@ app.post('/api/test/email', async (req, res) => {
 
 app.use('/api/warden', wardenRoutes);
 
+// MH-12: GET /api/slots/occupancy, GET /api/slots/:slotId/occupancy
 app.use('/api/slots', slotRoutes);
 
 app.use('/api/hikers', hikerRoutes);

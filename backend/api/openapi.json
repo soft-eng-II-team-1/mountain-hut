@@ -624,6 +624,58 @@
         }
       }
     },
+    "/api/slots/occupancy": {
+      "get": {
+        "summary": "List the booked and remaining capacity of the slots (employee), ordered by start time",
+        "description": "Returns every slot in the range, including past and fully booked slots. booked_seats is the sum of the seats reserved in the slot and remaining_seats is total_seats minus booked_seats.",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Only slots that end after this date-time",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": false,
+            "description": "Only slots that start before this date-time",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Occupancy of the slots (empty array if none)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SlotOccupancy"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
     "/api/slots/menus": {
       "get": {
         "summary": "List the menus already defined in some slot, to reuse them (employee or warden)",
@@ -942,6 +994,54 @@
           },
           "409": {
             "description": "The slot has already started (its menu is fixed), or it is being modified concurrently",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          }
+        }
+      }
+    },
+    "/api/slots/{slot_id}/occupancy": {
+      "parameters": [
+        {
+          "name": "slot_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Get the booked and remaining capacity of a slot (employee)",
+        "description": "Works for any existing slot, including past and fully booked slots.",
+        "responses": {
+          "200": {
+            "description": "Occupancy of the slot",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotOccupancy"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Slot not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -1859,6 +1959,40 @@
             "items": {
               "$ref": "#/components/schemas/MenuBlock"
             }
+          }
+        }
+      },
+      "SlotOccupancy": {
+        "type": "object",
+        "properties": {
+          "slot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "date_time_start": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2030-07-01T12:00:00.000Z"
+          },
+          "date_time_end": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2030-07-01T13:00:00.000Z"
+          },
+          "total_seats": {
+            "type": "integer",
+            "description": "Seats of all the tables of the slot",
+            "example": 20
+          },
+          "booked_seats": {
+            "type": "integer",
+            "description": "Seats already reserved in the slot",
+            "example": 12
+          },
+          "remaining_seats": {
+            "type": "integer",
+            "description": "Seats still free in the slot (total_seats - booked_seats)",
+            "example": 8
           }
         }
       },

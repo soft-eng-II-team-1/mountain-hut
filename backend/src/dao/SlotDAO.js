@@ -50,6 +50,33 @@ const toSlotResponse = (slot) => {
   };
 };
 
+/*** MH-12: occupancy ***/
+
+const includeOccupancy = {
+  slot_table: {include: {table: true}},
+  reservation: {include: {reservation_table: true}},
+};
+
+// Shape returned to the client: slot + its total, booked and remaining seats
+const toOccupancyResponse = (slot) => {
+  const totalSeats = slot.slot_table.reduce(
+    (sum, st) => sum + st.table.seats,
+    0,
+  );
+  const bookedSeats = slot.reservation
+    .flatMap((r) => r.reservation_table)
+    .reduce((sum, rt) => sum + rt.seats_reserved, 0);
+
+  return {
+    slot_id: slot.slot_id,
+    date_time_start: slot.date_time_start,
+    date_time_end: slot.date_time_end,
+    total_seats: totalSeats,
+    booked_seats: bookedSeats,
+    remaining_seats: totalSeats - bookedSeats,
+  };
+};
+
 // Throws if another slot overlaps [start, end). Adjacent slots  are allowed
 const checkNoOverlap = async (tx, start, end, excludeSlotId) => {
   const where = {
@@ -369,6 +396,35 @@ export default function SlotDAO() {
     }
 
     return result;
+  };
+
+  /*** MH-12: occupancy ***/
+
+  // Booked and remaining seats of the slots (optionally between two dates), ordered by start time.
+  // Same date filter as getSlots: slots that end after `from` and start before `to`
+  this.getSlotsOccupancy = async (from, to) => {
+    const where = {};
+    if (from) where.date_time_end = {gt: from};
+    if (to) where.date_time_start = {lt: to};
+
+    const slots = await prisma.slot.findMany({
+      where,
+      include: includeOccupancy,
+      orderBy: {date_time_start: "asc"},
+    });
+    return slots.map(toOccupancyResponse);
+  };
+
+  // Booked and remaining seats of a single slot
+  this.getSlotOccupancy = async (slotId) => {
+    const slot = await prisma.slot.findUnique({
+      where: {slot_id: slotId},
+      include: includeOccupancy,
+    });
+    if (!slot) {
+      throw new SlotError("SLOT_NOT_FOUND", "Slot not found");
+    }
+    return toOccupancyResponse(slot);
   };
 
   /*** MH-10: menus ***/
