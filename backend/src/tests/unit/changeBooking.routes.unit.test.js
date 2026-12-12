@@ -34,7 +34,12 @@ const SLOT_ID = '11111111-1111-4111-8111-111111111111';
 const RESERVATION_ID = '44444444-4444-4444-8444-444444444444';
 const url = `/api/reservations/${RESERVATION_ID}`;
 
-const details = { reservation_id: RESERVATION_ID, people: 4, requirements: [{ allergies: false, description: 'One vegetarian' }] };
+const details = { 
+    reservation_id: RESERVATION_ID,
+    people: 4, 
+    requirements: [{ allergies: false, description: 'One vegetarian' }],
+    hiker: {user_id: USER_ID, email: 'hiker@test.it'}
+};
 
 const put = (body, role = 'hiker') => request(app).put(url).set('x-test-role', role).send(body);
 
