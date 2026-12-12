@@ -1,6 +1,8 @@
 // MH-20: isolate the DAO from PostgreSQL, keeping the real transaction helper.
 import { jest } from '@jest/globals';
 
+const PEOPLE_INCLUDE = { people: { select: { name: true, surname: true, phone: true } } };
+
 const tx = { hike: { findFirst: jest.fn(), create: jest.fn() } };
 const prismaMock = {
     $transaction: jest.fn(),
@@ -70,7 +72,9 @@ describe('HikeDAO.createHike', () => {
                 date_time_start: START,
                 date_time_end: END,
                 completed: false,
+                people: { create: [] }, 
             },
+            include: PEOPLE_INCLUDE,
         });
         expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
     });
@@ -144,6 +148,7 @@ describe("HikeDAO.getActiveHikes", () => {
           emergency_contact: true,
         },
       },
+      people: { select: { name: true, surname: true, phone: true } },
     });
   });
 
@@ -206,6 +211,7 @@ describe("HikeDAO.getCurrentHike", () => {
     expect(prismaMock.hike.findFirst).toHaveBeenCalledWith({
       where: {hiker_id: "hiker-1", completed: false},
       orderBy: [{date_time_start: "asc"}, {date_time_end: "asc"}],
+      include: PEOPLE_INCLUDE,
     });
   });
 
@@ -261,6 +267,7 @@ describe("HikeDAO.completeHike", () => {
     });
     expect(prismaMock.hike.findUnique).toHaveBeenCalledWith({
       where: {hike_id: "hike-1"},
+      include: PEOPLE_INCLUDE,
     });
   });
 

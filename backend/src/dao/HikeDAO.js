@@ -24,6 +24,27 @@ const hikerSelect = {
     emergency_contact: true,
 };
 
+const peopleSelect = { name: true, surname: true, phone: true };
+
+const toPeopleRows = people => people.map(person => ({
+    id: crypto.randomUUID(),
+    name: person.name,
+    surname: person.surname,
+    phone: person.phone ?? null,
+}));
+
+const checkCompanionCount = (partySize, people) => {
+    if (people.length > partySize - 1) {
+        throw new HikeError('INVALID_PARTY', 'The number of companions cannot exceed party_size - 1');
+    }
+};
+
+const checkDepartureTime = (start) => {
+    if (start <= new Date()) {
+        throw new HikeError('HIKE_STARTED', 'Party information can be saved only before the hike starts');
+    }
+};
+
 // Shape returned to the client: hike information + the hiker on it
 const toHikeResponse = (hike) => ({
     hike_id: hike.hike_id,
@@ -33,6 +54,8 @@ const toHikeResponse = (hike) => ({
     date_time_start: hike.date_time_start,
     date_time_end: hike.date_time_end,
     hiker: hike.hiker,
+    party_size: hike.party_size,
+    people: hike.people,
 });
 
 // Shape returned to the hiker for his own hike (MH-22)
@@ -45,15 +68,23 @@ const toOwnHikeResponse = (hike) => ({
     date_time_end: hike.date_time_end,
     completed: hike.completed,
     started: hike.date_time_start <= new Date(),
+    party_size: hike.party_size,
+    people: hike.people,
 });
 
 class HikeDAO {
-    async createHike(hikerId, destination, route, waypoints, dateTimeStart, dateTimeEnd) {
+    async createHike(hikerId, destination, route, waypoints, dateTimeStart, dateTimeEnd, { partySize, people = [] } = {}) {
         const newHikeId = crypto.randomUUID();
         const start = new Date(dateTimeStart);
         const end = new Date(dateTimeEnd);
 
         return runSerializable(async (tx) => {
+            if (people.length > 0 && partySize === undefined) {
+                throw new HikeError('INVALID_PARTY', 'party_size is required when companion details are provided');
+            }
+            // The schema defaults to 1; it cannot distinguish an omitted size from a solo hike.
+            checkCompanionCount(partySize ?? 1, people);
+
             const overlappingHike = await tx.hike.findFirst({
                 where: {
                     hiker_id: hikerId,
@@ -68,7 +99,8 @@ class HikeDAO {
                 throw new HikeError('HIKE_OVERLAP', 'The hike overlaps with an existing hike of the hiker');
             }
 
-            return tx.hike.create({
+            checkDepartureTime(start);
+            const hike = await tx.hike.create({
                 data: {
                     hike_id: newHikeId,
                     hiker_id: hikerId,
@@ -78,8 +110,60 @@ class HikeDAO {
                     date_time_start: start,
                     date_time_end: end,
                     completed: false,
+                    ...(partySize === undefined ? {} : { party_size: partySize }),
+                    people: { create: toPeopleRows(people) },
                 },
+                include: { people: { select: peopleSelect } },
             });
+            checkDepartureTime(start);
+            return hike;
+        }, concurrentUpdate);
+    }
+
+    // MH-23: omitted fields stay unchanged; a supplied people array replaces all known companions.
+    async updateParty(hikeId, hikerId, { partySize, people }) {
+        return runSerializable(async tx => {
+            const hike = await tx.hike.findFirst({
+                where: { hike_id: hikeId, hiker_id: hikerId },
+                include: { people: { select: peopleSelect } },
+            });
+            if (!hike) {
+                throw new HikeError('NOT_FOUND', 'Hike not found');
+            }
+            if (hike.completed) {
+                throw new HikeError('ALREADY_COMPLETED', 'Hike already completed');
+            }
+            checkDepartureTime(hike.date_time_start);
+
+            const effectiveSize = partySize ?? hike.party_size;
+            checkCompanionCount(effectiveSize, people ?? hike.people);
+
+            // Updating the parent also serializes companion-only changes with cancellation/completion.
+            const { count } = await tx.hike.updateMany({
+                where: {
+                    hike_id: hikeId, hiker_id: hikerId, completed: false,
+                    date_time_start: { gt: new Date() },
+                },
+                data: { party_size: effectiveSize },
+            });
+            checkDepartureTime(hike.date_time_start);
+            if (count === 0) throw concurrentUpdate();
+
+            if (people !== undefined) {
+                await tx.hike_people.deleteMany({ where: { hike_id: hikeId } });
+                if (people.length > 0) {
+                    await tx.hike_people.createMany({
+                        data: toPeopleRows(people).map(person => ({ ...person, hike_id: hikeId })),
+                    });
+                }
+            }
+
+            const updated = await tx.hike.findUnique({
+                where: { hike_id: hikeId },
+                include: { people: { select: peopleSelect } },
+            });
+            checkDepartureTime(hike.date_time_start);
+            return toOwnHikeResponse(updated);
         }, concurrentUpdate);
     }
 
@@ -95,7 +179,7 @@ class HikeDAO {
     async getActiveHikes() {
         const hikes = await prisma.hike.findMany({
             where: { completed: false, date_time_start: { lte: new Date() } },
-            include: { hiker: { select: hikerSelect } },
+            include: { hiker: { select: hikerSelect }, people: { select: peopleSelect } },
             orderBy: [{ date_time_end: 'asc' }, { date_time_start: 'asc' }],
         });
         return hikes.map(toHikeResponse);
@@ -106,6 +190,7 @@ class HikeDAO {
     async getCurrentHike(hikerId) {
         const hike = await prisma.hike.findFirst({
             where: { hiker_id: hikerId, completed: false },
+            include: { people: { select: peopleSelect } },
             orderBy: [{ date_time_start: 'asc' }, { date_time_end: 'asc' }],
         });
         return hike ? toOwnHikeResponse(hike) : null;
@@ -129,7 +214,10 @@ class HikeDAO {
             throw new HikeError('ALREADY_COMPLETED', 'Hike already completed');
         }
 
-        const hike = toOwnHikeResponse(await prisma.hike.findUnique({ where: { hike_id: hikeId } }));
+        const hike = toOwnHikeResponse(await prisma.hike.findUnique({
+            where: { hike_id: hikeId },
+            include: { people: { select: peopleSelect } },
+        }));
         return { ...hike, cancelled: !hike.started };
     }
 }

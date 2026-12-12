@@ -9,8 +9,44 @@ import validateRequest from '../middlewares/validateParams.js';
 const router = express.Router();
 const hikeDao = new HikeDAO();
 
+const HIKE_ERROR_STATUS = {
+    NOT_FOUND: 404,
+    ALREADY_COMPLETED: 409,
+    HIKE_OVERLAP: 409,
+    CONCURRENT_UPDATE: 409,
+    HIKE_STARTED: 400,
+    INVALID_PARTY: 422,
+};
+
 const isZonedDateTime = (value) =>
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/.test(value);
+
+// MH-23: shared by registration and party updates; omitted fields are handled by the DAO.
+const partyRules = [
+    body('party_size').optional()
+        .custom(value => Number.isInteger(value) && value > 0 && value <= 2147483647)
+        .withMessage('party_size must be a positive integer no greater than 2147483647'),
+    body('people').optional().isArray().withMessage('people must be an array'),
+    body('people.*').custom(value => value !== null && typeof value === 'object' && !Array.isArray(value))
+        .withMessage('each companion must be an object'),
+    body('people.*.name').isString().withMessage('Companion name must be a string').bail()
+        .trim().notEmpty().withMessage('Companion name is required')
+        .isLength({ max: 50 }).withMessage('Companion name is too long'),
+    body('people.*.surname').isString().withMessage('Companion surname must be a string').bail()
+        .trim().notEmpty().withMessage('Companion surname is required')
+        .isLength({ max: 50 }).withMessage('Companion surname is too long'),
+    body('people.*.phone').optional({ values: 'null' })
+        .isString().withMessage('Companion phone must be a string').bail()
+        .trim().custom(value => value === '' || /^\+?[0-9 ]{6,20}$/.test(value))
+        .withMessage('Phone number is not valid'),
+];
+
+const partyFromBody = input => ({
+    partySize: input.party_size,
+    people: input.people?.map(person => ({
+        name: person.name, surname: person.surname, phone: person.phone || null,
+    })),
+});
 
 const hikePostRules = [
     body('destination').isString().trim().notEmpty().withMessage('destination must be a string'),
@@ -37,16 +73,18 @@ const hikePostRules = [
 
 // POST /api/hikes
 // As a hiker I want to register my planned hike before departure So that the hut has information that can be used if I do not return as expected
-router.post('/', isHiker, hikePostRules, validateRequest, async (req, res, next) => {
+router.post('/', isHiker, hikePostRules, partyRules, validateRequest, async (req, res, next) => {
     try {
         const { user_id } = req.user;
         const { destination, route, waypoints, date_time_start, date_time_end } = req.body;
 
-        const hike = await hikeDao.createHike(user_id, destination, route, waypoints, date_time_start, date_time_end);
+        const hike = await hikeDao.createHike(
+            user_id, destination, route, waypoints, date_time_start, date_time_end, partyFromBody(req.body)
+        );
         return res.status(201).json(hike);
     } catch (err) {
         if (err instanceof HikeError) {
-            return res.status(409).json({ error: err.message });
+            return res.status(HIKE_ERROR_STATUS[err.code] ?? 500).json({ error: err.message });
         }
         return next(err);
     }
@@ -65,11 +103,24 @@ router.get('/popular', isHiker, async (req, res, next) => {
 
 const hikeIdParam = param('hikeId').isUUID().withMessage('hikeId must be a valid UUID');
 
-//HTTP status of each hike error code
-const HIKE_ERROR_STATUS = {
-    NOT_FOUND: 404,
-    ALREADY_COMPLETED: 409,
-};
+// PATCH /api/hikes/:hikeId/party
+// Only the registering hiker may update party information, strictly before departure.
+router.patch('/:hikeId/party', isHiker, hikeIdParam,
+    body().custom(value => value !== null && typeof value === 'object' && !Array.isArray(value) &&
+        (value.party_size !== undefined || value.people !== undefined))
+        .withMessage('Provide party_size or people'),
+    partyRules, validateRequest, async (req, res, next) => {
+        try {
+            const hike = await hikeDao.updateParty(req.params.hikeId, req.user.user_id, partyFromBody(req.body));
+            return res.status(200).json(hike);
+        } catch (err) {
+            if (err instanceof HikeError) {
+                return res.status(HIKE_ERROR_STATUS[err.code] ?? 500).json({ error: err.message });
+            }
+            return next(err);
+        }
+    }
+);
 
 // GET /api/hikes/active
 //MH-21: an employee sees all the hikers currently on a hike (started and completed = false),
