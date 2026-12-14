@@ -34,8 +34,12 @@ const parseRequirements = (value) => {
 const RESERVATION_ERROR_STATUS = {
     NOT_FOUND: 404,
     SLOT_NOT_FOUND: 404,
+    TABLE_NOT_FOUND: 404,
     TOO_LATE: 400,
     INSUFFICIENT_SEATS: 400,
+    INVALID_ALLOCATION: 400,
+    INVALID_PEOPLE: 400,
+    INVALID_REQUIREMENTS: 422,
     ALREADY_BOOKED: 409,
     CONCURRENT_UPDATE: 409,
 }
@@ -62,6 +66,88 @@ const getOwnReservation = async (req) => {
     }
     return details;
 };
+
+// MH-13: return updated reservation details and whether anything changed (no notifications here).
+const sendEmployeeModificationResponse = async (res, reservationId, changed) => {
+    const details = await ReservationDAO.getReservationDetails(reservationId);
+    return res.status(200).json({ ...details, changed });
+};
+
+const handleEmployeeModificationError = (error, res) => {
+    if (error instanceof ReservationError) {
+        return res.status(RESERVATION_ERROR_STATUS[error.code] ?? 500).json({ error: error.message });
+    }
+    if (error.message === 'No tables are assigned to this slot yet.') {
+        return res.status(400).json({ error: error.message });
+    }
+    return res.status(500).json({ error: error.message });
+};
+
+// MH-13: replace the complete table allocation of one reservation within its slot.
+router.put('/reservations/:reservationId/tables', isEmployee, async (req, res) => {
+    try {
+        const { reservationId } = req.params;
+        if (!UUID_REGEX.test(reservationId)) {
+            return res.status(422).json({ errors: [{ field: 'reservationId', message: 'reservationId must be a valid UUID' }] });
+        }
+        const tables = req.body?.tables;
+        if (!Array.isArray(tables) || tables.length === 0 || tables.some(t =>
+            t === null || typeof t !== 'object' || Array.isArray(t) ||
+            typeof t.table_id !== 'string' || !UUID_REGEX.test(t.table_id) ||
+            !Number.isSafeInteger(t.seats_reserved) || t.seats_reserved <= 0
+        )) {
+            return res.status(422).json({ errors: [{ field: 'tables', message: 'tables must be a non-empty list of table_id UUIDs and positive integer seats_reserved' }] });
+        }
+        const allocation = tables.map(t => ({ table_id: t.table_id.toLowerCase(), seats_reserved: t.seats_reserved }));
+        if (new Set(allocation.map(t => t.table_id)).size !== allocation.length) {
+            return res.status(422).json({ errors: [{ field: 'tables', message: 'Table IDs must be unique' }] });
+        }
+
+        const { changed } = await ReservationDAO.rearrangePeople(reservationId, allocation);
+        return await sendEmployeeModificationResponse(res, reservationId, changed);
+    } catch (error) {
+        return handleEmployeeModificationError(error, res);
+    }
+});
+
+// MH-13: set the new total party size (JSON integer only; decreases are rejected by the DAO).
+router.put('/reservations/:reservationId/people', isEmployee, async (req, res) => {
+    try {
+        const { reservationId } = req.params;
+        if (!UUID_REGEX.test(reservationId)) {
+            return res.status(422).json({ errors: [{ field: 'reservationId', message: 'reservationId must be a valid UUID' }] });
+        }
+        const people = req.body?.people;
+        if (!Number.isSafeInteger(people) || people <= 0) {
+            return res.status(422).json({ errors: [{ field: 'people', message: 'people must be a positive integer' }] });
+        }
+
+        const { changed } = await ReservationDAO.addPeople(reservationId, people);
+        return await sendEmployeeModificationResponse(res, reservationId, changed);
+    } catch (error) {
+        return handleEmployeeModificationError(error, res);
+    }
+});
+
+// MH-13: replace all dietary requirements and allergies; explicit null or [] clears the list.
+router.put('/reservations/:reservationId/requirements', isEmployee, async (req, res) => {
+    try {
+        const { reservationId } = req.params;
+        if (!UUID_REGEX.test(reservationId)) {
+            return res.status(422).json({ errors: [{ field: 'reservationId', message: 'reservationId must be a valid UUID' }] });
+        }
+        const value = req.body?.requirements;
+        const requirements = value === undefined ? undefined : parseRequirements(value);
+        if (requirements === undefined) {
+            return res.status(422).json({ errors: [{ field: 'requirements', message: `requirements is required and must be null or a list of boolean allergies and non-empty descriptions of at most ${MAX_REQUIREMENTS_LENGTH} characters` }] });
+        }
+
+        const { changed } = await ReservationDAO.updateRequirements(reservationId, requirements);
+        return await sendEmployeeModificationResponse(res, reservationId, changed);
+    } catch (error) {
+        return handleEmployeeModificationError(error, res);
+    }
+});
 
 router.get('/slots/:slotId/availability', async (req, res) => {
     try {
