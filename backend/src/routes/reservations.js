@@ -3,6 +3,7 @@ import { body, param, query } from 'express-validator';
 
 import ReservationDAO, { ReservationError } from '../dao/ReservationDAO.js';
 import { sendReservationConfirmation } from '../services/reservationConfirmation.js';
+import { sendReservationUpdate } from '../services/reservationUpdate.js';
 import validateRequest from '../middlewares/validateParams.js';
 import { isLoggedIn, isHiker, isEmployee } from '../middlewares/auth.js';
 
@@ -67,9 +68,12 @@ const getOwnReservation = async (req) => {
     return details;
 };
 
-// MH-13: return updated reservation details and whether anything changed (no notifications here).
-const sendEmployeeModificationResponse = async (res, reservationId, changed) => {
+// MH-13 / MH-14: return updated reservation details and notify the hiker after a real change.
+const sendEmployeeModificationResponse = async (res, reservationId, changed, previousDetails = null) => {
     const details = await ReservationDAO.getReservationDetails(reservationId);
+    if (changed) {
+        await sendReservationUpdate(previousDetails, details);
+    }
     return res.status(200).json({ ...details, changed });
 };
 
@@ -103,8 +107,9 @@ router.put('/reservations/:reservationId/tables', isEmployee, async (req, res) =
             return res.status(422).json({ errors: [{ field: 'tables', message: 'Table IDs must be unique' }] });
         }
 
+        const previousDetails = await ReservationDAO.getReservationDetails(reservationId);
         const { changed } = await ReservationDAO.rearrangePeople(reservationId, allocation);
-        return await sendEmployeeModificationResponse(res, reservationId, changed);
+        return await sendEmployeeModificationResponse(res, reservationId, changed, previousDetails);
     } catch (error) {
         return handleEmployeeModificationError(error, res);
     }
@@ -122,8 +127,9 @@ router.put('/reservations/:reservationId/people', isEmployee, async (req, res) =
             return res.status(422).json({ errors: [{ field: 'people', message: 'people must be a positive integer' }] });
         }
 
+        const previousDetails = await ReservationDAO.getReservationDetails(reservationId);
         const { changed } = await ReservationDAO.addPeople(reservationId, people);
-        return await sendEmployeeModificationResponse(res, reservationId, changed);
+        return await sendEmployeeModificationResponse(res, reservationId, changed, previousDetails);
     } catch (error) {
         return handleEmployeeModificationError(error, res);
     }
@@ -142,8 +148,9 @@ router.put('/reservations/:reservationId/requirements', isEmployee, async (req, 
             return res.status(422).json({ errors: [{ field: 'requirements', message: `requirements is required and must be null or a list of boolean allergies and non-empty descriptions of at most ${MAX_REQUIREMENTS_LENGTH} characters` }] });
         }
 
+        const previousDetails = await ReservationDAO.getReservationDetails(reservationId);
         const { changed } = await ReservationDAO.updateRequirements(reservationId, requirements);
-        return await sendEmployeeModificationResponse(res, reservationId, changed);
+        return await sendEmployeeModificationResponse(res, reservationId, changed, previousDetails);
     } catch (error) {
         return handleEmployeeModificationError(error, res);
     }
