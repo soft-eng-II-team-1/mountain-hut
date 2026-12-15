@@ -110,14 +110,15 @@ router.put('/reservations/:reservationId/tables', isEmployee, async (req, res) =
     }
 });
 
-// MH-13: set the new total party size (JSON integer only; decreases are rejected by the DAO).
+// MH-13: set the new total party size (number or numeric string, like the other routes; decreases are rejected by the DAO).
 router.put('/reservations/:reservationId/people', isEmployee, async (req, res) => {
     try {
         const { reservationId } = req.params;
         if (!UUID_REGEX.test(reservationId)) {
             return res.status(422).json({ errors: [{ field: 'reservationId', message: 'reservationId must be a valid UUID' }] });
         }
-        const people = req.body?.people;
+        const value = req.body?.people;
+        const people = ['number', 'string'].includes(typeof value) ? Number(value) : Number.NaN;
         if (!Number.isSafeInteger(people) || people <= 0) {
             return res.status(422).json({ errors: [{ field: 'people', message: 'people must be a positive integer' }] });
         }
