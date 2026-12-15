@@ -69,12 +69,11 @@ const getOwnReservation = async (req) => {
 };
 
 // MH-13 / MH-14: return updated reservation details and notify the hiker after a real change.
+// confirmation_sent tells whether the hiker got the email (as in the hiker's own change, MH-06)
 const sendEmployeeModificationResponse = async (res, reservationId, changed, previousDetails = null) => {
     const details = await ReservationDAO.getReservationDetails(reservationId);
-    if (changed) {
-        await sendReservationUpdate(previousDetails, details);
-    }
-    return res.status(200).json({ ...details, changed });
+    const confirmationSent = changed ? await sendReservationUpdate(previousDetails, details) : false;
+    return res.status(200).json({ ...details, changed, confirmation_sent: confirmationSent });
 };
 
 const handleEmployeeModificationError = (error, res) => {

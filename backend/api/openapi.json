@@ -1303,7 +1303,7 @@
         },
         "responses": {
           "200": {
-            "description": "Updated reservation details with changed flag. hiker is null for a temporary contact.",
+            "description": "Updated reservation details with changed and confirmation_sent (MH-14 email to the hiker). hiker is null for a temporary contact.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1405,7 +1405,7 @@
         },
         "responses": {
           "200": {
-            "description": "Updated reservation details with changed flag. hiker is null for a temporary contact.",
+            "description": "Updated reservation details with changed and confirmation_sent (MH-14 email to the hiker). hiker is null for a temporary contact.",
             "content": {
               "application/json": {
                 "schema": {
@@ -1518,7 +1518,7 @@
         },
         "responses": {
           "200": {
-            "description": "Updated reservation details with changed flag. hiker is null for a temporary contact.",
+            "description": "Updated reservation details with changed and confirmation_sent (MH-14 email to the hiker). hiker is null for a temporary contact.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2491,7 +2491,11 @@
             "properties": {
               "changed": {
                 "type": "boolean",
-                "description": "false if the request did not change anything"
+                "description": "false if the request did not change anything (no email sent)"
+              },
+              "confirmation_sent": {
+                "type": "boolean",
+                "description": "MH-14: true if the hiker received the email telling that the hut staff changed the reservation (what changed and the updated details). false if nothing changed, for a temporary contact (no email address) or if delivery failed; a failed email does not undo the change."
               }
             }
           }
