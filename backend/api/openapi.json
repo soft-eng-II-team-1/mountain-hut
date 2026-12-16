@@ -1236,6 +1236,363 @@
         }
       }
     },
+    "/api/reservations/{reservation_id}/tables": {
+      "parameters": [
+        {
+          "name": "reservation_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "summary": "MH-13: Rearrange a reservation across tables",
+        "description": "MH-13. Requires an authenticated employee session; hikers and wardens receive 403. Works for registered hikers and temporary contacts. Changes are allowed only before the slot starts (now < date_time_start), without the hiker 48-hour cutoff. All validation against the stored reservation and all writes run in one serializable transaction; failures leave the original reservation and tables unchanged. Returns changed=false for an identical request (order-insensitive). Send the complete final allocation for this reservation, not the whole slot. Table IDs must be unique (case-insensitive), each table must belong to the same slot, and allocated seats must total the current party size. Each requested table is checked against its capacity after excluding this reservation's current allocation and retaining all other parties. Omit a table to release it; do not send zero seats. The party size, requirements, and slot do not change.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "tables"
+                ],
+                "properties": {
+                  "tables": {
+                    "type": "array",
+                    "minItems": 1,
+                    "description": "Complete desired allocation, with one entry per table and unique table IDs.",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "table_id",
+                        "seats_reserved"
+                      ],
+                      "properties": {
+                        "table_id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "seats_reserved": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "example": {
+                "tables": [
+                  {
+                    "table_id": "11111111-1111-4111-8111-111111111111",
+                    "seats_reserved": 1
+                  },
+                  {
+                    "table_id": "22222222-2222-4222-8222-222222222222",
+                    "seats_reserved": 4
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated reservation details with changed and confirmation_sent (MH-14 email to the hiker). hiker is null for a temporary contact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeReservationUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The slot has started, seat totals do not match the party size, a table is not assigned to the slot, or a requested table lacks capacity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Reservation or requested table not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Concurrent changes persisted after three transaction attempts; retry the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservations/{reservation_id}/people": {
+      "parameters": [
+        {
+          "name": "reservation_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "summary": "MH-13: Add people to a reservation",
+        "description": "MH-13. Requires an authenticated employee session; hikers and wardens receive 403. Works for registered hikers and temporary contacts. Changes are allowed only before the slot starts (now < date_time_start), without the hiker 48-hour cutoff. All validation against the stored reservation and all writes run in one serializable transaction; failures leave the original reservation and tables unchanged. people is the new total party size (not the number of additional people) and must be provided as a positive JSON integer (numeric strings are rejected). A smaller total is rejected with 400; an equal total returns changed=false. Capacity for the extra people is checked before modifying assignments. Free seats on the party's existing tables are used first; if insufficient, the whole party is automatically reallocated using the existing booking rules. Requirements and the slot are preserved.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "people"
+                ],
+                "properties": {
+                  "people": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "New total party size (not an increment). Must be a JSON integer greater than or equal to the current party size."
+                  }
+                }
+              },
+              "example": {
+                "people": 7
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated reservation details with changed and confirmation_sent (MH-14 email to the hiker). hiker is null for a temporary contact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeReservationUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The slot has started, the requested total is smaller than the current party size, insufficient seats are available, or no tables are assigned to the slot.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Reservation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Concurrent changes persisted after three transaction attempts; retry the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservations/{reservation_id}/requirements": {
+      "parameters": [
+        {
+          "name": "reservation_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "put": {
+        "summary": "MH-13: Replace dietary requirements and allergies",
+        "description": "MH-13. Requires an authenticated employee session; hikers and wardens receive 403. Works for registered hikers and temporary contacts. Changes are allowed only before the slot starts (now < date_time_start), without the hiker 48-hour cutoff. All validation against the stored reservation and all writes run in one serializable transaction; failures leave the original reservation and tables unchanged. Returns changed=false for an identical request (order-insensitive). The requirements field is required: null or [] clears all requirements; otherwise send the complete final list. Each entry requires a boolean allergies and a description trimmed to 1-500 characters. There may be at most one entry per party member. The allergy flag is derived from the list and saved atomically with it. Party size, slot, and table allocations do not change.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "requirements"
+                ],
+                "properties": {
+                  "requirements": {
+                    "type": "array",
+                    "nullable": true,
+                    "description": "Complete replacement list; at most the stored party size. null or [] clears it.",
+                    "items": {
+                      "$ref": "#/components/schemas/Requirement"
+                    }
+                  }
+                }
+              },
+              "example": {
+                "requirements": [
+                  {
+                    "allergies": true,
+                    "description": "1 person: peanut allergy"
+                  },
+                  {
+                    "allergies": false,
+                    "description": "2 vegetarians"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated reservation details with changed and confirmation_sent (MH-14 email to the hiker). hiker is null for a temporary contact.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeReservationUpdateResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The slot has already started.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Reservation not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Concurrent changes persisted after three transaction attempts; retry the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid UUID or request body; requirements may not exceed the stored party size. Malformed input returns errors; the stored party-size limit returns error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidationErrors"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Error"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/hikes/active": {
       "get": {
         "summary": "List active hikes (employee only)",
@@ -2066,6 +2423,7 @@
           },
           "hiker": {
             "type": "object",
+            "nullable": true,
             "properties": {
               "user_id": {
                 "type": "string",
@@ -2118,6 +2476,26 @@
               },
               "confirmation_sent": {
                 "type": "boolean"
+              }
+            }
+          }
+        ]
+      },
+      "EmployeeReservationUpdateResult": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ReservationDetails"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "changed": {
+                "type": "boolean",
+                "description": "false if the request did not change anything (no email sent)"
+              },
+              "confirmation_sent": {
+                "type": "boolean",
+                "description": "MH-14: true if the hiker received the email telling that the hut staff changed the reservation (what changed and the updated details). false if nothing changed, for a temporary contact (no email address) or if delivery failed; a failed email does not undo the change."
               }
             }
           }
