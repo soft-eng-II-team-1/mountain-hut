@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 
 import { prisma } from '../../prisma.client.ts';
+import { OVERDUE_STAGE_HOURS } from '../services/overdueHikeEmail.js';
 import { runSerializable } from './transaction.js';
 
 //error with a code that the routes translates into an HTTP status
@@ -101,6 +102,48 @@ class HikeDAO {
         return hikes.map(toHikeResponse);
     }
 
+    async getUnreadNotifications() {
+        return prisma.hike_notification.findMany({
+            where: { read_at: null },
+            select: {
+                notification_id: true,
+                stage: true,
+                created_at: true,
+                email_sent_at: true,
+                read_at: true,
+                hike: {
+                    select: {
+                        hike_id: true,
+                        destination: true,
+                        route: true,
+                        date_time_start: true,
+                        date_time_end: true,
+                        completed: true,
+                        hiker: {
+                            select: {
+                                name: true,
+                                surname: true,
+                            },
+                        },
+                    },
+                },
+            },
+            orderBy: { created_at: 'desc' },
+        });
+    }
+
+    async markNotificationRead(notificationId) {
+        await prisma.hike_notification.updateMany({
+            where: { notification_id: notificationId, read_at: null },
+            data: { read_at: new Date() },
+        });
+
+        return prisma.hike_notification.findUnique({
+            where: { notification_id: notificationId },
+            select: { notification_id: true, read_at: true },
+        });
+    }
+
     //MH-22: current hike of the hiker, i.e. his first hike not completed yet (already started or planned
     //for later, so that it can also be cancelled before it starts). null if there is none
     async getCurrentHike(hikerId) {
@@ -114,14 +157,59 @@ class HikeDAO {
     //MH-22: the hiker confirms the safe arrival (completed = true), so no follow-up action is needed.
     //If the hike has not started yet, completing it means it has been cancelled
     async completeHike(hikeId, hikerId) {
-        //conditional update: only an own hike not completed yet, so two concurrent confirmations cannot both succeed
-        const { count } = await prisma.hike.updateMany({
-            where: { hike_id: hikeId, hiker_id: hikerId, completed: false },
-            data: { completed: true },
+        const completedAt = new Date();
+        const result = await prisma.$transaction(async (tx) => {
+            //conditional update: only an own hike not completed yet, so two concurrent confirmations cannot both succeed
+            const { count } = await tx.hike.updateMany({
+                where: { hike_id: hikeId, hiker_id: hikerId, completed: false },
+                data: { completed: true },
+            });
+
+            if (count === 0) {
+                return {
+                    completed: false,
+                    hike: await tx.hike.findUnique({ where: { hike_id: hikeId } }),
+                };
+            }
+
+            const hike = await tx.hike.findUnique({ where: { hike_id: hikeId } });
+            if (!hike) {
+                throw new HikeError('NOT_FOUND', 'Hike not found');
+            }
+
+            if (hike.date_time_start <= completedAt) {
+                const overdueNotification = await tx.hike_notification.findFirst({
+                    where: {
+                        hike_id: hikeId,
+                        stage: { in: Object.keys(OVERDUE_STAGE_HOURS) },
+                        email_sent_at: { not: null },
+                    },
+                    select: { notification_id: true },
+                });
+
+                if (overdueNotification) {
+                    await tx.hike_notification.upsert({
+                        where: {
+                            hike_id_stage: {
+                                hike_id: hikeId,
+                                stage: 'returned',
+                            },
+                        },
+                        create: {
+                            notification_id: crypto.randomUUID(),
+                            hike_id: hikeId,
+                            stage: 'returned',
+                        },
+                        update: {},
+                    });
+                }
+            }
+
+            return { completed: true, hike };
         });
 
-        if (count === 0) {
-            const hike = await prisma.hike.findUnique({ where: { hike_id: hikeId } });
+        if (!result.completed) {
+            const hike = result.hike;
             //a hike of another hiker is reported as not found, so the client cannot find out the hikes of others
             if (!hike || hike.hiker_id !== hikerId) {
                 throw new HikeError('NOT_FOUND', 'Hike not found');
@@ -129,7 +217,7 @@ class HikeDAO {
             throw new HikeError('ALREADY_COMPLETED', 'Hike already completed');
         }
 
-        const hike = toOwnHikeResponse(await prisma.hike.findUnique({ where: { hike_id: hikeId } }));
+        const hike = toOwnHikeResponse(result.hike);
         return { ...hike, cancelled: !hike.started };
     }
 }

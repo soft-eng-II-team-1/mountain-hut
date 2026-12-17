@@ -1,7 +1,15 @@
 // MH-20: isolate the DAO from PostgreSQL, keeping the real transaction helper.
 import { jest } from '@jest/globals';
 
-const tx = { hike: { findFirst: jest.fn(), create: jest.fn() } };
+const tx = {
+    hike: {
+        findFirst: jest.fn(),
+        create: jest.fn(),
+        updateMany: jest.fn(),
+        findUnique: jest.fn(),
+    },
+    hike_notification: { findFirst: jest.fn(), upsert: jest.fn() },
+};
 const prismaMock = {
     $transaction: jest.fn(),
     popular_hike: { findMany: jest.fn() },
@@ -46,11 +54,12 @@ beforeEach(() => {
     jest.resetAllMocks();
     prismaMock.$transaction.mockImplementation(async (callback) => callback(tx));
     tx.hike.findFirst.mockResolvedValue(null);
+    tx.hike.updateMany.mockResolvedValue({ count: 1 });
+    tx.hike.findUnique.mockResolvedValue(hikeRow({ completed: true }));
+    tx.hike_notification.findFirst.mockResolvedValue(null);
     prismaMock.hike.findMany.mockResolvedValue([]);
     // MH-22
     prismaMock.hike.findFirst.mockResolvedValue(null);
-    prismaMock.hike.updateMany.mockResolvedValue({ count: 1 });
-    prismaMock.hike.findUnique.mockResolvedValue(hikeRow({ completed: true }));
 });
 
 describe('HikeDAO.createHike', () => {
@@ -255,18 +264,18 @@ describe("HikeDAO.completeHike", () => {
   it("updates only an uncompleted hike belonging to the hiker", async () => {
     await dao.completeHike("hike-1", "hiker-1");
 
-    expect(prismaMock.hike.updateMany).toHaveBeenCalledWith({
+    expect(tx.hike.updateMany).toHaveBeenCalledWith({
       where: {hike_id: "hike-1", hiker_id: "hiker-1", completed: false},
       data: {completed: true},
     });
-    expect(prismaMock.hike.findUnique).toHaveBeenCalledWith({
+    expect(tx.hike.findUnique).toHaveBeenCalledWith({
       where: {hike_id: "hike-1"},
     });
   });
 
   it("marks a started hike as completed with cancelled: false", async () => {
     const row = hikeRow({completed: true});
-    prismaMock.hike.findUnique.mockResolvedValue(row);
+    tx.hike.findUnique.mockResolvedValue(row);
 
     const result = await dao.completeHike("hike-1", "hiker-1");
 
@@ -290,7 +299,7 @@ describe("HikeDAO.completeHike", () => {
       date_time_end: new Date(Date.now() + 5 * HOUR),
       completed: true,
     });
-    prismaMock.hike.findUnique.mockResolvedValue(row);
+    tx.hike.findUnique.mockResolvedValue(row);
 
     const result = await dao.completeHike("hike-1", "hiker-1");
 
@@ -303,8 +312,8 @@ describe("HikeDAO.completeHike", () => {
   });
 
   it("throws NOT_FOUND if the hike does not exist", async () => {
-    prismaMock.hike.updateMany.mockResolvedValue({count: 0});
-    prismaMock.hike.findUnique.mockResolvedValue(null);
+    tx.hike.updateMany.mockResolvedValue({count: 0});
+    tx.hike.findUnique.mockResolvedValue(null);
 
     const error = await dao.completeHike("hike-1", "hiker-1").catch((e) => e);
 
@@ -313,8 +322,8 @@ describe("HikeDAO.completeHike", () => {
   });
 
   it("throws NOT_FOUND if the hike belongs to another hiker", async () => {
-    prismaMock.hike.updateMany.mockResolvedValue({count: 0});
-    prismaMock.hike.findUnique.mockResolvedValue(hikeRow({hiker_id: "hiker-2"}));
+    tx.hike.updateMany.mockResolvedValue({count: 0});
+    tx.hike.findUnique.mockResolvedValue(hikeRow({hiker_id: "hiker-2"}));
 
     const error = await dao.completeHike("hike-1", "hiker-1").catch((e) => e);
 
@@ -323,8 +332,8 @@ describe("HikeDAO.completeHike", () => {
   });
 
   it("throws ALREADY_COMPLETED if the hike is already completed", async () => {
-    prismaMock.hike.updateMany.mockResolvedValue({count: 0});
-    prismaMock.hike.findUnique.mockResolvedValue(hikeRow({completed: true}));
+    tx.hike.updateMany.mockResolvedValue({count: 0});
+    tx.hike.findUnique.mockResolvedValue(hikeRow({completed: true}));
 
     const error = await dao.completeHike("hike-1", "hiker-1").catch((e) => e);
 
@@ -333,7 +342,7 @@ describe("HikeDAO.completeHike", () => {
   });
 
   it("propagates database errors", async () => {
-    prismaMock.hike.updateMany.mockRejectedValue(new Error("DB down"));
+    tx.hike.updateMany.mockRejectedValue(new Error("DB down"));
 
     await expect(dao.completeHike("hike-1", "hiker-1")).rejects.toThrow("DB down");
   });

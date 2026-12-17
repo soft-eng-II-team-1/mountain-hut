@@ -3,7 +3,7 @@ import express from 'express';
 import { body, param } from 'express-validator';
 
 import HikeDAO, { HikeError } from '../dao/HikeDAO.js';
-import { isEmployee, isHiker } from '../middlewares/auth.js';
+import { isEmployee, isHiker, isStaff } from '../middlewares/auth.js';
 import validateRequest from '../middlewares/validateParams.js';
 
 const router = express.Router();
@@ -64,12 +64,37 @@ router.get('/popular', isHiker, async (req, res, next) => {
 });
 
 const hikeIdParam = param('hikeId').isUUID().withMessage('hikeId must be a valid UUID');
+const notificationIdParam = param('notificationId').isUUID().withMessage('notificationId must be a valid UUID');
 
 //HTTP status of each hike error code
 const HIKE_ERROR_STATUS = {
     NOT_FOUND: 404,
     ALREADY_COMPLETED: 409,
 };
+
+// GET /api/hikes/notifications
+// Returns unread hike alerts and safe-return notifications to staff.
+router.get('/notifications', isStaff, async (req, res, next) => {
+    try {
+        const notifications = await hikeDao.getUnreadNotifications();
+        return res.status(200).json(notifications);
+    } catch (err) {
+        return next(err);
+    }
+});
+
+// PATCH /api/hikes/notifications/:notificationId/read
+router.patch('/notifications/:notificationId/read', isStaff, notificationIdParam, validateRequest, async (req, res, next) => {
+    try {
+        const notification = await hikeDao.markNotificationRead(req.params.notificationId);
+        if (!notification) {
+            return res.status(404).json({ error: 'Notification not found' });
+        }
+        return res.status(200).json(notification);
+    } catch (err) {
+        return next(err);
+    }
+});
 
 // GET /api/hikes/active
 //MH-21: an employee sees all the hikers currently on a hike (started and completed = false),
