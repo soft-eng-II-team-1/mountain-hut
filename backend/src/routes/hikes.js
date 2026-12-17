@@ -3,7 +3,7 @@ import express from 'express';
 import { body, param } from 'express-validator';
 
 import HikeDAO, { HikeError } from '../dao/HikeDAO.js';
-import { isEmployee, isHiker } from '../middlewares/auth.js';
+import { isEmployee, isHiker, isWarden } from '../middlewares/auth.js';
 import validateRequest from '../middlewares/validateParams.js';
 
 const router = express.Router();
@@ -77,6 +77,17 @@ const HIKE_ERROR_STATUS = {
 router.get('/active', isEmployee, async (req, res, next) => {
     try {
         const hikes = await hikeDao.getActiveHikes();
+        return res.status(200).json(hikes);
+    } catch (err) {
+        return next(err);
+    }
+});
+
+// GET /api/hikes/overdue
+// MH-25: the warden accesses route, party and emergency information for overdue hikes.
+router.get('/overdue', isWarden, async (req, res, next) => {
+    try {
+        const hikes = await hikeDao.getOverdueHikes();
         return res.status(200).json(hikes);
     } catch (err) {
         return next(err);
