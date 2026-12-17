@@ -33,6 +33,24 @@ const REQUIREMENTS_ORDER = [{ allergies: 'desc' }, { description: 'asc' }];
 const sortRequirements = (requirements) => [...requirements].sort((a, b) =>
     (b.allergies - a.allergies) || a.description.localeCompare(b.description));
 
+const employeeRequirementsKey = (list) => JSON.stringify(
+    list
+        .map(r => [r.allergies, r.description])
+        .sort((a, b) => (Number(a[0]) - Number(b[0])) || a[1].localeCompare(b[1]))
+);
+
+const allocationKey = (rows) => JSON.stringify(
+    rows
+        .map(r => [r.table_id, r.seats_reserved])
+        .sort((a, b) => a[0].localeCompare(b[0]) || (a[1] - b[1]))
+);
+
+const checkEmployeeModificationTime = (slot) => {
+    if (slot.date_time_start.getTime() <= Date.now()) {
+        throw new ReservationError('TOO_LATE', 'Reservations can be changed only before the slot starts');
+    }
+};
+
 
 class ReservationDAO {
     // `db` can be a transaction client, so the check sees the same snapshot used to save
@@ -266,6 +284,113 @@ class ReservationDAO {
                 }
             });
 
+            return { changed: true };
+        }, concurrentBooking);
+    }
+
+    // MH-13: employees may modify any reservation (including temporary contacts) before the slot starts.
+    static async getEmployeeEditableReservation(tx, reservationId) {
+        const reservation = await tx.reservation.findUnique({
+            where: { reservation_id: reservationId },
+            include: {
+                slot: true,
+                reservation_table: true,
+                reservation_requirement: { select: { allergies: true, description: true } }
+            }
+        });
+        if (!reservation) {
+            throw new ReservationError('NOT_FOUND', 'Reservation not found');
+        }
+        checkEmployeeModificationTime(reservation.slot);
+        return reservation;
+    }
+
+    // MH-13: replace the complete table allocation of one reservation within its current slot.
+    static async rearrangePeople(reservationId, tables) {
+        return runSerializable(async tx => {
+            const reservation = await this.getEmployeeEditableReservation(tx, reservationId);
+            if (tables.reduce((sum, t) => sum + t.seats_reserved, 0) !== reservation.people) {
+                throw new ReservationError('INVALID_ALLOCATION', 'Allocated seats must equal the reservation party size');
+            }
+
+            const tableIds = tables.map(t => t.table_id);
+            const slotTables = await tx.slot_table.findMany({
+                where: { slot_id: reservation.slot_id, table_id: { in: tableIds } },
+                select: { table_id: true }
+            });
+            if (slotTables.length !== tableIds.length) {
+                const tableCount = await tx.table.count({ where: { table_id: { in: tableIds } } });
+                if (tableCount !== tableIds.length) {
+                    throw new ReservationError('TABLE_NOT_FOUND', 'One or more tables do not exist');
+                }
+                throw new ReservationError('INVALID_ALLOCATION', 'Every table must be assigned to the reservation slot');
+            }
+
+            if (allocationKey(tables) === allocationKey(reservation.reservation_table)) {
+                return { changed: false };
+            }
+
+            // Release only this party's seats in the transaction snapshot; any failure rolls back cleanly.
+            await tx.reservation_table.deleteMany({ where: { reservation_id: reservationId } });
+            const availability = await this.checkAvailability(reservation.slot_id, reservation.people, tx);
+            const freeSeats = new Map(availability.availableTables.map(t => [t.table_id, t.remainingSeats]));
+            if (!availability.available || tables.some(t => t.seats_reserved > (freeSeats.get(t.table_id) ?? 0))) {
+                throw new ReservationError('INSUFFICIENT_SEATS', 'Insufficient seats available on the requested tables');
+            }
+
+            checkEmployeeModificationTime(reservation.slot);
+            await tx.reservation_table.createMany({
+                data: tables.map(t => ({
+                    id: crypto.randomUUID(),
+                    reservation_id: reservationId,
+                    table_id: t.table_id,
+                    seats_reserved: t.seats_reserved
+                }))
+            });
+            return { changed: true };
+        }, concurrentBooking);
+    }
+
+    // MH-13: set the new total party size (decreases are rejected; equal total is a no-op).
+    static async addPeople(reservationId, people) {
+        return runSerializable(async tx => {
+            const reservation = await this.getEmployeeEditableReservation(tx, reservationId);
+            if (people < reservation.people) {
+                throw new ReservationError('INVALID_PEOPLE', 'The new party size cannot be smaller than the current party size');
+            }
+            if (people === reservation.people) {
+                return { changed: false };
+            }
+
+            await this.growParty(tx, reservation, people);
+            checkEmployeeModificationTime(reservation.slot);
+            await tx.reservation.update({
+                where: { reservation_id: reservationId },
+                data: { people }
+            });
+            return { changed: true };
+        }, concurrentBooking);
+    }
+
+    // MH-13: replace all dietary requirements and keep has_allergies consistent atomically.
+    static async updateRequirements(reservationId, requirements) {
+        return runSerializable(async tx => {
+            const reservation = await this.getEmployeeEditableReservation(tx, reservationId);
+            if (requirements.length > reservation.people) {
+                throw new ReservationError('INVALID_REQUIREMENTS', 'Requirements cannot contain more items than the party size');
+            }
+            if (employeeRequirementsKey(requirements) === employeeRequirementsKey(reservation.reservation_requirement)) {
+                return { changed: false };
+            }
+
+            checkEmployeeModificationTime(reservation.slot);
+            await tx.reservation.update({
+                where: { reservation_id: reservationId },
+                data: {
+                    has_allergies: requirements.some(r => r.allergies),
+                    reservation_requirement: { deleteMany: {}, create: toRequirementRows(requirements) }
+                }
+            });
             return { changed: true };
         }, concurrentBooking);
     }
