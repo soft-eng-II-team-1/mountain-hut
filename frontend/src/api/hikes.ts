@@ -5,6 +5,7 @@ import type {
   Hike,
   HikeInput,
   HikeParty,
+  OverdueHike,
   PopularHike,
 } from "../types";
 
@@ -30,3 +31,7 @@ export const updateHikeParty = (hikeId: string, data: HikeParty) =>
 // MH-21 (employees): hikes that have started and are not completed yet,
 // the ones expected back first on top
 export const getActiveHikes = () => request<ActiveHike[]>("/api/hikes/active");
+
+// MH-25 (wardens): hikes past their expected return, with party and emergency details
+export const getOverdueHikes = () =>
+  request<OverdueHike[]>("/api/hikes/overdue");

@@ -28,6 +28,7 @@ import RepeatWeeklySchedulePage from "./features/admin/pages/RepeatWeeklySchedul
 import MenuManagementPage from "./features/menus/pages/MenuManagementPage";
 import MealsAndMenusPage from "./features/menus/pages/MealsAndMenusPage";
 import ActiveHikesPage from "./features/hikes/pages/ActiveHikesPage";
+import EmergencyDetailsPage from "./features/hikes/pages/EmergencyDetailsPage";
 import BookTablePage from "./features/booking/pages/BookTablePage";
 import {ALL_ROLES, STAFF_ROLES} from "./types";
 import PartyRequirementsPage from "./features/booking/pages/PartyRequirementsPage";
@@ -112,6 +113,17 @@ const router = createBrowserRouter([
               {path: "slots/repeat", element: <RepeatWeeklySchedulePage />},
               // MH-10: define the menu of each time slot
               {path: "menus", element: <MenuManagementPage />},
+              // MH-21 / MH-25: employees see active hikes, wardens the overdue ones
+              {path: "hikes", element: <ActiveHikesPage />},
+              {
+                element: <RequireRole roles={["warden"]} />,
+                children: [
+                  {
+                    path: "hikes/:hikeId/emergency",
+                    element: <EmergencyDetailsPage />,
+                  },
+                ],
+              },
               // MH-07: only employees can book on behalf of a hiker
               {
                 element: <RequireRole roles={["employee"]} />,
@@ -119,7 +131,6 @@ const router = createBrowserRouter([
                   // MH-12: booked and remaining seats of every slot
                   {path: "occupancy", element: <OccupancyPage />},
                   {path: "reservations", element: <ReservationsPage />},
-                  {path: "hikes", element: <ActiveHikesPage />},
                 ],
               },
             ],

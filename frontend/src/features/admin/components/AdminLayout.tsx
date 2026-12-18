@@ -9,7 +9,10 @@ const tables = {to: "/admin/tables", label: "Table Management"};
 const slots = {to: "/admin/slots", label: "Time Slot Management"};
 const menus = {to: "/admin/menus", label: "Menu Management"};
 
-const staffItems = [tables, slots, menus];
+const activeHikes = {to: "/admin/hikes", label: "Active Hikes"};
+
+// the warden sees overdue hikes and their emergency details (MH-25)
+const wardenItems = [tables, slots, menus, activeHikes];
 
 // occupancy (MH-12) and booking on behalf of a hiker (MH-07) are for employees only
 const employeeItems = [
@@ -19,7 +22,7 @@ const employeeItems = [
   {to: "/admin/reservations", label: "Reservations"},
   menus,
   // MH-21: hikers currently out
-  {to: "/admin/hikes", label: "Active Hikes"},
+  activeHikes,
 ];
 
 export default function AdminLayout() {
@@ -47,7 +50,7 @@ export default function AdminLayout() {
   return (
     <div className="flex h-full bg-[#f3f5f7] text-[#23404d]">
       <Sidebar
-        items={user?.role === "employee" ? employeeItems : staffItems}
+        items={user?.role === "employee" ? employeeItems : wardenItems}
         sectionLabel="Dashboard"
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}

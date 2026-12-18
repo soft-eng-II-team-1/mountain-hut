@@ -54,4 +54,13 @@ export type ActiveHike = HikeInput & {
     phone: string | null;
     emergency_contact: string | null;
   };
+  // total including the hiker; 1 also when it was not given
+  party_size: number;
+  people: HikePerson[];
+};
+
+// GET /api/hikes/overdue (MH-25, wardens): an active hike past its expected
+// return, with the hiker's notes too
+export type OverdueHike = ActiveHike & {
+  hiker: ActiveHike["hiker"] & {notes: string | null};
 };
