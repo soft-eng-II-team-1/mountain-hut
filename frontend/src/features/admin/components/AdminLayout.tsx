@@ -5,16 +5,19 @@ import {useAuthStore} from "../../../store";
 import {toast} from "../../../components/popup";
 import LayoutIcon from "../../../assets/icons/admin/dashboard.svg";
 
-const staffItems = [
-  {to: "/admin/tables", label: "Table Management"},
-  {to: "/admin/slots", label: "Time Slot Management"},
-  {to: "/admin/menus", label: "Menu Management"},
-];
+const tables = {to: "/admin/tables", label: "Table Management"};
+const slots = {to: "/admin/slots", label: "Time Slot Management"};
+const menus = {to: "/admin/menus", label: "Menu Management"};
 
-// booking on behalf of a hiker is for employees only (MH-07)
+const staffItems = [tables, slots, menus];
+
+// occupancy (MH-12) and booking on behalf of a hiker (MH-07) are for employees only
 const employeeItems = [
-  ...staffItems,
+  tables,
+  slots,
+  {to: "/admin/occupancy", label: "Occupancy"},
   {to: "/admin/reservations", label: "Reservations"},
+  menus,
   // MH-21: hikers currently out
   {to: "/admin/hikes", label: "Active Hikes"},
 ];

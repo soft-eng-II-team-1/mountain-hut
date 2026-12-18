@@ -14,6 +14,16 @@ export type Slot = {
 };
 
 // Body of POST / PUT /api/slots. table_ids replaces the whole list
+// GET /api/slots/occupancy (MH-12, employees): booked and free seats of a slot
+export type SlotOccupancy = {
+  slot_id: string;
+  date_time_start: string;
+  date_time_end: string;
+  total_seats: number;
+  booked_seats: number;
+  remaining_seats: number;
+};
+
 export type SlotInput = {
   date_time_start: string;
   date_time_end: string;
