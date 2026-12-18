@@ -14,6 +14,11 @@ const confirmationMock = {
     sendReservationConfirmation: jest.fn(),
 };
 
+// MH-14 notification: only mocked here, its behaviour is tested in receiveUpdates.routes.unit.test.js
+const updateMock = {
+    sendReservationUpdate: jest.fn(),
+};
+
 class ReservationError extends Error {
     constructor(code, message) {
         super(message);
@@ -26,6 +31,7 @@ jest.unstable_mockModule('../../dao/ReservationDAO.js', () => ({
     ReservationError,
 }));
 jest.unstable_mockModule('../../services/reservationConfirmation.js', () => confirmationMock);
+jest.unstable_mockModule('../../services/reservationUpdate.js', () => updateMock);
 
 const { default: reservationRoutes } = await import('../../routes/reservations.js');
 
@@ -58,6 +64,7 @@ beforeEach(() => {
     reservationDaoMock.updateRequirements.mockResolvedValue({ changed: true });
     reservationDaoMock.getReservationDetails.mockResolvedValue(details);
     confirmationMock.sendReservationConfirmation.mockResolvedValue({ messageId: 'id' });
+    updateMock.sendReservationUpdate.mockResolvedValue(true);
 });
 
 describe('MH-13 employee reservation modification routes', () => {
@@ -68,6 +75,7 @@ describe('MH-13 employee reservation modification routes', () => {
     ])('requires an employee for PUT /%s', async (_, call) => {
         await call().expect(401);
         await call().set('x-test-role', 'hiker').expect(403);
+        await call().set('x-test-role', 'warden').expect(403);
 
         expect(reservationDaoMock.rearrangePeople).not.toHaveBeenCalled();
         expect(reservationDaoMock.addPeople).not.toHaveBeenCalled();
@@ -88,15 +96,14 @@ describe('MH-13 employee reservation modification routes', () => {
             { table_id: SECOND_TABLE_ID, seats_reserved: 1 },
         ]);
         expect(reservationDaoMock.getReservationDetails).toHaveBeenCalledWith(RESERVATION_ID);
-        expect(confirmationMock.sendReservationConfirmation).not.toHaveBeenCalled();
-        expect(res.body).toMatchObject({ ...details, changed: true });
-        expect(res.body).not.toHaveProperty('confirmation_sent');
+        expect(confirmationMock.sendReservationConfirmation).not.toHaveBeenCalled(); // MH-03 email is only for new bookings
+        expect(res.body).toEqual({ ...details, changed: true, confirmation_sent: true });
     });
 
-    it('adds people and accepts a numeric string', async () => {
+    it('adds people', async () => {
         await request(app).put(`/api/reservations/${RESERVATION_ID}/people`)
             .set('x-test-role', 'employee')
-            .send({ people: '4' })
+            .send({ people: 4 })
             .expect(200);
 
         expect(reservationDaoMock.addPeople).toHaveBeenCalledWith(RESERVATION_ID, 4);
@@ -126,7 +133,7 @@ describe('MH-13 employee reservation modification routes', () => {
         expect(reservationDaoMock.updateRequirements).toHaveBeenCalledWith(RESERVATION_ID, []);
     });
 
-    it('does not send an email when the modification reports no change', async () => {
+    it('reports changed false and notifies nobody when the modification changes nothing', async () => {
         reservationDaoMock.addPeople.mockResolvedValue({ changed: false });
 
         const res = await request(app).put(`/api/reservations/${RESERVATION_ID}/people`)
@@ -134,8 +141,8 @@ describe('MH-13 employee reservation modification routes', () => {
             .send({ people: 3 })
             .expect(200);
 
-        expect(res.body).toMatchObject({ ...details, changed: false });
-        expect(res.body).not.toHaveProperty('confirmation_sent');
+        expect(res.body).toEqual({ ...details, changed: false, confirmation_sent: false });
+        expect(updateMock.sendReservationUpdate).not.toHaveBeenCalled();
         expect(confirmationMock.sendReservationConfirmation).not.toHaveBeenCalled();
     });
 
@@ -180,10 +187,13 @@ describe('MH-13 employee reservation modification routes', () => {
             .set('x-test-role', 'employee')
             .send({ tables: 'invalid' })
             .expect(422);
-        await request(app).put(`/api/reservations/${RESERVATION_ID}/people`)
-            .set('x-test-role', 'employee')
-            .send({ people: true })
-            .expect(422);
+        // people must be a JSON integer: numeric strings, decimals and booleans are rejected
+        for (const people of [true, '4', '', 2.5, -1, null]) {
+            await request(app).put(`/api/reservations/${RESERVATION_ID}/people`)
+                .set('x-test-role', 'employee')
+                .send({ people })
+                .expect(422);
+        }
         await request(app).put(`/api/reservations/${RESERVATION_ID}/requirements`)
             .set('x-test-role', 'employee')
             .send({})
@@ -211,7 +221,18 @@ describe('MH-13 employee reservation modification routes', () => {
             .expect(status);
 
         expect(res.body).toEqual({ error: 'DAO message' });
-        expect(confirmationMock.sendReservationConfirmation).not.toHaveBeenCalled();
+        expect(updateMock.sendReservationUpdate).not.toHaveBeenCalled();
+    });
+
+    it('maps an unknown DAO error code to 500', async () => {
+        reservationDaoMock.addPeople.mockRejectedValue(new ReservationError('SOMETHING_NEW', 'DAO message'));
+
+        const res = await request(app).put(`/api/reservations/${RESERVATION_ID}/people`)
+            .set('x-test-role', 'employee')
+            .send({ people: 4 })
+            .expect(500);
+
+        expect(res.body).toEqual({ error: 'DAO message' });
     });
 
     it('responds 400 when the requested table allocation is invalid', async () => {

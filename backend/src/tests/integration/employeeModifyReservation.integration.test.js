@@ -124,10 +124,12 @@ const removeTestReservations = async () => {
 
 let employee;
 let hiker;
+let warden;
 
 beforeAll(async () => {
     await createUser('employee', 'employee');
     await createUser('anna', 'hiker');
+    await createUser('walter', 'warden');
 
     await createTable('A', 4);
     await createTable('B', 2);
@@ -143,6 +145,7 @@ beforeAll(async () => {
 
     employee = await loginAs('employee');
     hiker = await loginAs('anna');
+    warden = await loginAs('walter');
 });
 
 // Every test starts with empty slots
@@ -165,11 +168,12 @@ describe('MH-13 authorization', () => {
         ['tables', (agent, id) => rearrange(agent, id, { B: 2 })],
         ['people', (agent, id) => setPeople(agent, id, 3)],
         ['requirements', (agent, id) => setRequirements(agent, id, [{ allergies: true, description: 'Nuts' }])],
-    ])('PUT /%s responds 401 if not logged in and 403 if logged in as a hiker', async (_, call) => {
+    ])('PUT /%s responds 401 if not logged in and 403 if logged in as a hiker or a warden', async (_, call) => {
         const id = await createReservation({ tables: { A: 2 }, hiker: 'anna' });
 
         await call(request(app), id).expect(401);
         await call(hiker, id).expect(403); // even on the hiker's own reservation
+        await call(warden, id).expect(403);
 
         const reservation = await saved(id);
         expect(reservation.people).toBe(2);
@@ -337,15 +341,15 @@ describe('PUT /api/reservations/:reservationId/people - add new people to a part
 
         await setPeople(employee, id, 5).expect(200);
 
-        const seats = await seatsOf(id);
-        expect(Object.values(seats).reduce((sum, s) => sum + s, 0)).toBe(5);
+        // same rules as a new booking: the party of 5 fits on table C alone
+        expect(await seatsOf(id)).toEqual({ C: 5 });
         expect((await saved(id)).people).toBe(5);
     });
 
-    it('works for a temporary contact and accepts the number as a string', async () => {
+    it('works for a temporary contact', async () => {
         const id = await createReservation({ tables: { C: 2 } });
 
-        const res = await setPeople(employee, id, '3').expect(200);
+        const res = await setPeople(employee, id, 3).expect(200);
 
         expect(res.body).toMatchObject({ people: 3, changed: true, hiker: null });
         expect(await seatsOf(id)).toEqual({ C: 3 });
@@ -408,6 +412,7 @@ describe('PUT /api/reservations/:reservationId/people - add new people to a part
         await setPeople(employee, id, -1).expect(422);
         await setPeople(employee, id, 2.5).expect(422);
         await setPeople(employee, id, 'abc').expect(422);
+        await setPeople(employee, id, '3').expect(422); // JSON integer only, no numeric strings
         await setPeople(employee, id, true).expect(422);
 
         expect((await saved(id)).people).toBe(2);

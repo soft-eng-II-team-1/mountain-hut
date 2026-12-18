@@ -1415,7 +1415,7 @@
       ],
       "put": {
         "summary": "MH-13: Add people to a reservation",
-        "description": "MH-13. Requires an authenticated employee session; hikers and wardens receive 403. Works for registered hikers and temporary contacts. Changes are allowed only before the slot starts (now < date_time_start), without the hiker 48-hour cutoff. All validation against the stored reservation and all writes run in one serializable transaction; failures leave the original reservation and tables unchanged. people is the new total party size (not the number of additional people). Positive integer JSON numbers and numeric strings are accepted, as in the other reservation routes. A smaller total is rejected with 400; an equal total returns changed=false. Capacity for the extra people is checked before modifying assignments. Free seats on the party's existing tables are used first; if insufficient, the whole party is automatically reallocated using the existing booking rules. Requirements and the slot are preserved.",
+        "description": "MH-13. Requires an authenticated employee session; hikers and wardens receive 403. Works for registered hikers and temporary contacts. Changes are allowed only before the slot starts (now < date_time_start), without the hiker 48-hour cutoff. All validation against the stored reservation and all writes run in one serializable transaction; failures leave the original reservation and tables unchanged. people is the new total party size (not the number of additional people) and must be provided as a positive JSON integer (numeric strings are rejected). A smaller total is rejected with 400; an equal total returns changed=false. Capacity for the extra people is checked before modifying assignments. Free seats on the party's existing tables are used first; if insufficient, the whole party is automatically reallocated using the existing booking rules. Requirements and the slot are preserved.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1427,18 +1427,10 @@
                 ],
                 "properties": {
                   "people": {
-                    "description": "New total party size (not an increment), greater than or equal to the current party size.",
-                    "oneOf": [
-                      {
-                        "type": "integer",
-                        "minimum": 1,
-                        "maximum": 9007199254740991
-                      },
-                      {
-                        "type": "string",
-                        "description": "Must convert to a positive safe integer."
-                      }
-                    ]
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 9007199254740991,
+                    "description": "New total party size (not an increment). Must be a JSON integer greater than or equal to the current party size."
                   }
                 }
               },

@@ -151,7 +151,6 @@ describe('ReservationDAO.rearrangePeople', () => {
     });
 
     it('rejects modification after the slot starts', async () => {
-        tx.reservation.findUnique.mockResolvedValue(reservation());
         tx.reservation.findUnique.mockResolvedValue({
             ...reservation(),
             slot: { slot_id: SLOT_ID, date_time_start: new Date(Date.now() - HOUR) },
@@ -195,6 +194,7 @@ describe('ReservationDAO.addPeople', () => {
             where: { id: 'row-a' },
             data: { seats_reserved: 4 },
         });
+        expect(tx.reservation_table.deleteMany).not.toHaveBeenCalled(); // the party keeps its table
         expect(tx.reservation.update).toHaveBeenCalledWith({
             where: { reservation_id: RESERVATION_ID },
             data: { people: 4 },
@@ -217,7 +217,11 @@ describe('ReservationDAO.addPeople', () => {
         await expect(ReservationDAO.addPeople(RESERVATION_ID, 5)).resolves.toEqual({ changed: true });
 
         expect(tx.reservation_table.deleteMany).toHaveBeenCalledWith({ where: { reservation_id: RESERVATION_ID } });
-        expect(tx.reservation_table.createMany).toHaveBeenCalled();
+        // booking rules: the whole party of 5 fits on table C alone
+        expect(tx.reservation_table.createMany).toHaveBeenCalledWith({
+            data: [expect.objectContaining({ reservation_id: RESERVATION_ID, table_id: 'table-c', seats_reserved: 5 })],
+        });
+        expect(tx.reservation_table.update).not.toHaveBeenCalled();
         expect(tx.reservation.update).toHaveBeenCalledWith({
             where: { reservation_id: RESERVATION_ID },
             data: { people: 5 },
@@ -330,5 +334,31 @@ describe('ReservationDAO.updateRequirements', () => {
             { allergies: false, description: 'Vegan' },
         ])).rejects.toMatchObject({ code: 'INVALID_REQUIREMENTS' });
         expect(tx.reservation.update).not.toHaveBeenCalled();
+    });
+});
+
+describe('Concurrent modifications (serializable transaction)', () => {
+    const conflict = () => Object.assign(new Error('serialization failure'), { code: 'P2034' });
+
+    it('retries the transaction after a serialization conflict', async () => {
+        tx.reservation.findUnique.mockResolvedValue(reservation({ people: 3 }));
+        prismaMock.$transaction
+            .mockRejectedValueOnce(conflict())
+            .mockImplementation(async (callback) => callback(tx));
+
+        await expect(ReservationDAO.addPeople(RESERVATION_ID, 3)).resolves.toEqual({ changed: false });
+        expect(prismaMock.$transaction).toHaveBeenCalledTimes(2);
+        expect(prismaMock.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: 'Serializable' });
+    });
+
+    it.each([
+        ['rearrangePeople', [{ table_id: TABLE_ID, seats_reserved: 3 }]],
+        ['addPeople', 4],
+        ['updateRequirements', []],
+    ])('%s responds CONCURRENT_UPDATE when the conflict persists', async (method, arg) => {
+        prismaMock.$transaction.mockRejectedValue(conflict());
+
+        await expect(ReservationDAO[method](RESERVATION_ID, arg)).rejects.toMatchObject({ code: 'CONCURRENT_UPDATE' });
+        expect(prismaMock.$transaction).toHaveBeenCalledTimes(3);
     });
 });

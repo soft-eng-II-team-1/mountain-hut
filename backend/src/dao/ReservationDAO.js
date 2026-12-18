@@ -338,7 +338,6 @@ class ReservationDAO {
                 throw new ReservationError('INSUFFICIENT_SEATS', 'Insufficient seats available on the requested tables');
             }
 
-            checkEmployeeModificationTime(reservation.slot);
             await tx.reservation_table.createMany({
                 data: tables.map(t => ({
                     id: crypto.randomUUID(),
@@ -363,7 +362,6 @@ class ReservationDAO {
             }
 
             await this.growParty(tx, reservation, people);
-            checkEmployeeModificationTime(reservation.slot);
             await tx.reservation.update({
                 where: { reservation_id: reservationId },
                 data: { people }
@@ -383,7 +381,6 @@ class ReservationDAO {
                 return { changed: false };
             }
 
-            checkEmployeeModificationTime(reservation.slot);
             await tx.reservation.update({
                 where: { reservation_id: reservationId },
                 data: {
