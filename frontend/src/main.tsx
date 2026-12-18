@@ -17,6 +17,7 @@ import MyBookingsPage from "./features/profile/pages/MyBookingsPage";
 import ReservationDetailsPage from "./features/profile/pages/ReservationDetailsPage";
 import EditBookingPage from "./features/profile/pages/EditBookingPage";
 import MyHikesPage from "./features/profile/pages/MyHikesPage";
+import EditHikePartyPage from "./features/profile/pages/EditHikePartyPage";
 import RegisterHikePage from "./features/hikes/pages/RegisterHikePage";
 import AdminLayout from "./features/admin/components/AdminLayout";
 import TableManagementPage from "./features/tables/pages/TableManagementPage";
@@ -87,6 +88,10 @@ const router = createBrowserRouter([
                     element: <EditBookingPage />,
                   },
                   {path: "hikes", element: <MyHikesPage />},
+                  {
+                    path: "hikes/:hikeId/party",
+                    element: <EditHikePartyPage />,
+                  },
                 ],
               },
             ],

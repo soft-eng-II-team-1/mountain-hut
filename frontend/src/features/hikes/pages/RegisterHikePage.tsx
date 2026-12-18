@@ -4,11 +4,8 @@ import {getPopularHikes, registerHike} from "../../../api/hikes";
 import {toast} from "../../../components/popup";
 import {toInputDate} from "../../../lib/slotTime";
 import type {PopularHike} from "../../../types";
-
-const fieldClass =
-  "w-full rounded-md border border-gray-400 bg-[#f1f1f1] px-3 py-2 text-sm text-[#23404d] outline-none focus:border-[#24414f]";
-
-const labelClass = "flex flex-col gap-1 text-sm text-[#23404d]";
+import PartyFields, {fieldClass, labelClass} from "../components/PartyFields";
+import {emptyParty, validateParty, type PartyForm} from "../lib/party";
 
 type Form = {
   destination: string;
@@ -50,6 +47,7 @@ export default function RegisterHikePage() {
   const [form, setForm] = useState<Form>(emptyForm);
   const [routes, setRoutes] = useState<LoadedRoutes | null>(null);
   const [routeId, setRouteId] = useState<string | null>(null);
+  const [party, setParty] = useState<PartyForm>(emptyParty);
   const [saving, setSaving] = useState(false);
 
   const set = (key: keyof Form) => (value: string) => {
@@ -104,6 +102,11 @@ export default function RegisterHikePage() {
       toast.error("The planned departure must be in the future.");
       return;
     }
+    const partyResult = validateParty(party);
+    if ("error" in partyResult) {
+      toast.error(partyResult.error);
+      return;
+    }
 
     setSaving(true);
     try {
@@ -113,6 +116,7 @@ export default function RegisterHikePage() {
         waypoints: toWaypoints(form.waypoints),
         date_time_start: departure.toISOString(),
         date_time_end: expectedReturn.toISOString(),
+        ...partyResult.data,
       });
       toast.success("Hike successfully registered.");
       navigate("/profile/hikes");
@@ -250,25 +254,29 @@ export default function RegisterHikePage() {
                 className={fieldClass}
               />
             </label>
-
-            <div className="col-span-2 mt-2 flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => navigate("/profile/hikes")}
-                disabled={saving}
-                className="cursor-pointer rounded-lg border border-[#24414f] bg-white px-5 py-2 text-sm font-semibold text-[#24414f] transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={saving}
-                className="cursor-pointer rounded-lg bg-[#cc6000] px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-[#b35400] disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {saving ? "Registering…" : "Register Hike"}
-              </button>
-            </div>
           </div>
+        </div>
+
+        <hr className="mx-auto my-2 w-4/5 border-gray-300" />
+
+        <PartyFields party={party} onChange={setParty} disabled={saving} />
+
+        <div className="mt-2 flex justify-end gap-3">
+          <button
+            type="button"
+            onClick={() => navigate("/profile/hikes")}
+            disabled={saving}
+            className="cursor-pointer rounded-lg border border-[#24414f] bg-white px-5 py-2 text-sm font-semibold text-[#24414f] transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="cursor-pointer rounded-lg bg-[#cc6000] px-5 py-2 text-sm font-semibold text-white shadow-md transition hover:bg-[#b35400] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? "Registering…" : "Register Hike"}
+          </button>
         </div>
       </form>
     </div>

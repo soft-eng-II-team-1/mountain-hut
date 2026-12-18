@@ -1,5 +1,18 @@
+// A known companion of the hiker on the hike (MH-23)
+export type HikePerson = {
+  name: string;
+  surname: string;
+  phone: string | null;
+};
+
+// Party details: total size (hiker included) and the companions known so far
+export type HikeParty = {
+  party_size?: number;
+  people?: HikePerson[];
+};
+
 // POST /api/hikes body (MH-20)
-export type HikeInput = {
+export type HikeInput = HikeParty & {
   destination: string;
   route: string;
   waypoints: string[];
@@ -11,6 +24,8 @@ export type HikeInput = {
 // A hike of the logged-in hiker, as GET /api/hikes/current answers (MH-22)
 export type Hike = HikeInput & {
   hike_id: string;
+  party_size: number;
+  people: HikePerson[];
   completed: boolean;
   // the departure time has passed
   started: boolean;

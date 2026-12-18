@@ -4,6 +4,7 @@ import type {
   CompletedHike,
   Hike,
   HikeInput,
+  HikeParty,
   PopularHike,
 } from "../types";
 
@@ -21,6 +22,10 @@ export const getCurrentHike = () => request<Hike | null>("/api/hikes/current");
 // MH-22: confirm the safe arrival. On a hike not started yet it cancels it
 export const confirmSafeArrival = (hikeId: string) =>
   request<CompletedHike>(`/api/hikes/${hikeId}/complete`, "PATCH");
+
+// MH-23: update party size and companions, only before departure
+export const updateHikeParty = (hikeId: string, data: HikeParty) =>
+  request<Hike>(`/api/hikes/${hikeId}/party`, "PATCH", data);
 
 // MH-21 (employees): hikes that have started and are not completed yet,
 // the ones expected back first on top
