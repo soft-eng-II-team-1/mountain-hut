@@ -101,6 +101,28 @@ class HikeDAO {
         return hikes.map(toHikeResponse);
     }
 
+    // MH-25: overdue status comes from the expected return time, independently of notifications.
+    async getOverdueHikes() {
+        const now = new Date();
+        const hikes = await prisma.hike.findMany({
+            where: {
+                completed: false,
+                date_time_start: { lte: now },
+                date_time_end: { lt: now },
+            },
+            include: {
+                hiker: { select: { ...hikerSelect, notes: true } },
+                people: { select: { name: true, surname: true, phone: true } },
+            },
+            orderBy: [{ date_time_end: 'asc' }, { date_time_start: 'asc' }],
+        });
+        return hikes.map(hike => ({
+            ...toHikeResponse(hike),
+            party_size: hike.party_size,
+            people: hike.people,
+        }));
+    }
+
     //MH-22: current hike of the hiker, i.e. his first hike not completed yet (already started or planned
     //for later, so that it can also be cancelled before it starts). null if there is none
     async getCurrentHike(hikerId) {
