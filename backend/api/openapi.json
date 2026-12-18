@@ -1294,9 +1294,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "tables"
-                ],
+                "required": ["tables"],
                 "properties": {
                   "tables": {
                     "type": "array",
@@ -1304,10 +1302,7 @@
                     "description": "Complete desired allocation, with one entry per table and unique table IDs.",
                     "items": {
                       "type": "object",
-                      "required": [
-                        "table_id",
-                        "seats_reserved"
-                      ],
+                      "required": ["table_id", "seats_reserved"],
                       "properties": {
                         "table_id": {
                           "type": "string",
@@ -1422,9 +1417,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "people"
-                ],
+                "required": ["people"],
                 "properties": {
                   "people": {
                     "type": "integer",
@@ -1524,9 +1517,7 @@
             "application/json": {
               "schema": {
                 "type": "object",
-                "required": [
-                  "requirements"
-                ],
+                "required": ["requirements"],
                 "properties": {
                   "requirements": {
                     "type": "array",
@@ -1630,6 +1621,181 @@
         }
       }
     },
+    "/api/hikes": {
+      "post": {
+        "summary": "Register a planned hike with optional party information",
+        "description": "MH-20 / MH-23. Hiker only; ownership is taken from the authenticated session. Existing registration fields and overlap rules remain unchanged. Party size includes the registering hiker; people contains companions only and may be partial. Companion details require an explicit party_size, with people.length <= party_size - 1. Omitted party_size without companions uses the existing database default of 1, which cannot represent unknown size separately from a solo hike. Omitted people is an empty list. Hike and companions are saved in one serializable transaction. Departure is checked again inside the transaction; any failure rolls everything back.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HikeRegistrationInput"
+              },
+              "example": {
+                "destination": "Monviso",
+                "route": "Via Lago Chiaretto",
+                "waypoints": [],
+                "date_time_start": "2027-07-15T08:00:00+02:00",
+                "date_time_end": "2027-07-15T17:00:00+02:00",
+                "party_size": 4,
+                "people": [
+                  {
+                    "name": "Anna",
+                    "surname": "Rossi",
+                    "phone": "+39 3331234567"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Hike registered with party size and known companions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisteredHike"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Departure was reached before the registration transaction finished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "409": {
+            "description": "The hike overlaps another incomplete hike of the registering hiker, or concurrent changes persisted after three transaction attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid registration or party fields; companions require an explicit size and cannot exceed party_size - 1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/hikes/{hike_id}/party": {
+      "patch": {
+        "summary": "Update party size and known companions before departure",
+        "description": "MH-23. Only the registering hiker may update an incomplete hike, strictly while now < date_time_start. Other hikers receive 404. Supply party_size, people, or both. Omitted fields are preserved; a supplied people array replaces all known companions and [] clears the list. Validate the final state against the supplied or stored size: companions cannot exceed party_size - 1. A smaller size is allowed only if the resulting companion list still fits. All validation against the stored hike and all writes run in one serializable transaction, with a conditional parent update checking ownership, completion and departure. Failures leave party information unchanged. Completed/cancelled hikes cannot be edited.",
+        "parameters": [
+          {
+            "name": "hike_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HikePartyInput"
+              },
+              "example": {
+                "party_size": 4,
+                "people": [
+                  {
+                    "name": "Anna",
+                    "surname": "Rossi",
+                    "phone": "+39 3331234567"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated own hike including party_size and people.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnHike"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The hike has already started, including reaching departure while the update was in progress.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Hike not found or owned by another hiker.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Hike already completed/cancelled, or concurrent modifications could not be resolved after three transaction attempts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid hike UUID, empty patch, malformed party fields, or resulting companion count exceeds party_size - 1.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+
     "/api/hikes/active": {
       "get": {
         "summary": "List active hikes (employee only)",
@@ -1749,12 +1915,7 @@
     "schemas": {
       "SignupInput": {
         "type": "object",
-        "required": [
-          "name",
-          "surname",
-          "email",
-          "password"
-        ],
+        "required": ["name", "surname", "email", "password"],
         "properties": {
           "name": {
             "type": "string",
@@ -1799,10 +1960,7 @@
       },
       "LoginInput": {
         "type": "object",
-        "required": [
-          "email",
-          "password"
-        ],
+        "required": ["email", "password"],
         "properties": {
           "email": {
             "type": "string",
@@ -1830,11 +1988,7 @@
           },
           "role": {
             "type": "string",
-            "enum": [
-              "hiker",
-              "employee",
-              "warden"
-            ],
+            "enum": ["hiker", "employee", "warden"],
             "example": "hiker"
           }
         }
@@ -1842,11 +1996,7 @@
       "HikerInput": {
         "type": "object",
         "description": "Data of a hiker account created by the staff. The password is not sent: it is generated by the server",
-        "required": [
-          "name",
-          "surname",
-          "email"
-        ],
+        "required": ["name", "surname", "email"],
         "properties": {
           "name": {
             "type": "string",
@@ -1902,10 +2052,7 @@
       },
       "TableInput": {
         "type": "object",
-        "required": [
-          "number",
-          "seats"
-        ],
+        "required": ["number", "seats"],
         "properties": {
           "number": {
             "type": "string",
@@ -1919,10 +2066,7 @@
       },
       "Requirement": {
         "type": "object",
-        "required": [
-          "allergies",
-          "description"
-        ],
+        "required": ["allergies", "description"],
         "properties": {
           "allergies": {
             "type": "boolean",
@@ -1938,9 +2082,7 @@
       },
       "ReservationInput": {
         "type": "object",
-        "required": [
-          "people"
-        ],
+        "required": ["people"],
         "properties": {
           "people": {
             "type": "integer",
@@ -2105,11 +2247,7 @@
       },
       "SlotInput": {
         "type": "object",
-        "required": [
-          "date_time_start",
-          "date_time_end",
-          "table_ids"
-        ],
+        "required": ["date_time_start", "date_time_end", "table_ids"],
         "properties": {
           "date_time_start": {
             "type": "string",
@@ -2178,10 +2316,7 @@
       },
       "CopyWeekInput": {
         "type": "object",
-        "required": [
-          "source_week_start",
-          "target_week_start"
-        ],
+        "required": ["source_week_start", "target_week_start"],
         "properties": {
           "source_week_start": {
             "type": "string",
@@ -2258,9 +2393,7 @@
       },
       "MenuInput": {
         "type": "object",
-        "required": [
-          "menu"
-        ],
+        "required": ["menu"],
         "properties": {
           "menu": {
             "type": "string",
@@ -2320,16 +2453,11 @@
       "MenuBlock": {
         "type": "object",
         "description": "A paragraph ({ type: 'paragraph', content }) or a list ({ type: 'list', items })",
-        "required": [
-          "type"
-        ],
+        "required": ["type"],
         "properties": {
           "type": {
             "type": "string",
-            "enum": [
-              "paragraph",
-              "list"
-            ]
+            "enum": ["paragraph", "list"]
           },
           "content": {
             "type": "array",
@@ -2368,18 +2496,11 @@
       "MenuInline": {
         "type": "object",
         "description": "Text ({ type: 'text', text }), bold or italic text ({ type: 'bold' | 'italic', content }) or a line break ({ type: 'line_break' })",
-        "required": [
-          "type"
-        ],
+        "required": ["type"],
         "properties": {
           "type": {
             "type": "string",
-            "enum": [
-              "text",
-              "bold",
-              "italic",
-              "line_break"
-            ]
+            "enum": ["text", "bold", "italic", "line_break"]
           },
           "text": {
             "type": "string",
@@ -2396,11 +2517,7 @@
       },
       "ReservationUpdateInput": {
         "type": "object",
-        "required": [
-          "slot_id",
-          "people",
-          "requirements"
-        ],
+        "required": ["slot_id", "people", "requirements"],
         "properties": {
           "slot_id": {
             "type": "string",
@@ -2601,11 +2718,7 @@
                 "description": "Known companions, excluding the registering hiker; [] when no details are stored. A partial list does not imply a smaller party. List order is not guaranteed.",
                 "items": {
                   "type": "object",
-                  "required": [
-                    "name",
-                    "surname",
-                    "phone"
-                  ],
+                  "required": ["name", "surname", "phone"],
                   "properties": {
                     "name": {
                       "type": "string",
@@ -2678,9 +2791,7 @@
             "items": {
               "type": "string"
             },
-            "example": [
-              "Viso Mozzo"
-            ]
+            "example": ["Viso Mozzo"]
           },
           "date_time_start": {
             "type": "string",
@@ -2693,6 +2804,20 @@
           },
           "hiker": {
             "$ref": "#/components/schemas/HikeHiker"
+          },
+          "party_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Total party size including the registering hiker. Optional on registration without companions: the database defaults to 1. The schema cannot distinguish an omitted size from an explicitly declared solo hike. Registering with any companions requires an explicit size. On PATCH, omission preserves the stored value. null is not supported.",
+            "example": 4
+          },
+          "people": {
+            "type": "array",
+            "description": "Known companions only, excluding the registering hiker. Partial lists are allowed, with at most party_size - 1 entries. On PATCH, the entire supplied list replaces the existing list; [] clears it and omission preserves it. Members need no accounts. List order is not guaranteed.",
+            "items": {
+              "$ref": "#/components/schemas/HikeCompanion"
+            }
           }
         }
       },
@@ -2718,9 +2843,7 @@
             "items": {
               "type": "string"
             },
-            "example": [
-              "Viso Mozzo"
-            ]
+            "example": ["Viso Mozzo"]
           },
           "date_time_start": {
             "type": "string",
@@ -2737,6 +2860,20 @@
           "started": {
             "type": "boolean",
             "description": "true if date_time_start is not in the future"
+          },
+          "party_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Total party size including the registering hiker. Optional on registration without companions: the database defaults to 1. The schema cannot distinguish an omitted size from an explicitly declared solo hike. Registering with any companions requires an explicit size. On PATCH, omission preserves the stored value. null is not supported.",
+            "example": 4
+          },
+          "people": {
+            "type": "array",
+            "description": "Known companions only, excluding the registering hiker. Partial lists are allowed, with at most party_size - 1 entries. On PATCH, the entire supplied list replaces the existing list; [] clears it and omission preserves it. Members need no accounts. List order is not guaranteed.",
+            "items": {
+              "$ref": "#/components/schemas/HikeCompanion"
+            }
           }
         }
       },
@@ -2755,6 +2892,193 @@
             }
           }
         ]
+      },
+      "HikeCompanion": {
+        "type": "object",
+        "required": [
+          "name",
+          "surname"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Trimmed non-empty name.",
+            "example": "Anna"
+          },
+          "surname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50,
+            "description": "Trimmed non-empty surname.",
+            "example": "Rossi"
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true,
+            "description": "Optional. Trimmed; missing, null or blank becomes null. Otherwise follows the existing phone format: optional leading + and 6-20 digits/spaces.",
+            "example": "+39 3331234567"
+          }
+        }
+      },
+      "HikeRegistrationInput": {
+        "type": "object",
+        "required": [
+          "destination",
+          "route",
+          "waypoints",
+          "date_time_start",
+          "date_time_end"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Trimmed non-empty destination.",
+            "example": "Monviso"
+          },
+          "route": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Trimmed non-empty route.",
+            "example": "Via Lago Chiaretto"
+          },
+          "waypoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Intermediate passage points; may be empty."
+          },
+          "date_time_start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future departure with an explicit timezone."
+          },
+          "date_time_end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future expected return, strictly after departure, with an explicit timezone."
+          },
+          "party_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Total party size including the registering hiker. Optional on registration without companions: the database defaults to 1. The schema cannot distinguish an omitted size from an explicitly declared solo hike. Registering with any companions requires an explicit size. On PATCH, omission preserves the stored value. null is not supported.",
+            "example": 4
+          },
+          "people": {
+            "type": "array",
+            "description": "Known companions only, excluding the registering hiker. Partial lists are allowed, with at most party_size - 1 entries. On PATCH, the entire supplied list replaces the existing list; [] clears it and omission preserves it. Members need no accounts. List order is not guaranteed.",
+            "items": {
+              "$ref": "#/components/schemas/HikeCompanion"
+            }
+          }
+        }
+      },
+      "HikePartyInput": {
+        "type": "object",
+        "anyOf": [
+          {
+            "required": [
+              "party_size"
+            ]
+          },
+          {
+            "required": [
+              "people"
+            ]
+          }
+        ],
+        "properties": {
+          "party_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Total party size including the registering hiker. Optional on registration without companions: the database defaults to 1. The schema cannot distinguish an omitted size from an explicitly declared solo hike. Registering with any companions requires an explicit size. On PATCH, omission preserves the stored value. null is not supported.",
+            "example": 4
+          },
+          "people": {
+            "type": "array",
+            "description": "Known companions only, excluding the registering hiker. Partial lists are allowed, with at most party_size - 1 entries. On PATCH, the entire supplied list replaces the existing list; [] clears it and omission preserves it. Members need no accounts. List order is not guaranteed.",
+            "items": {
+              "$ref": "#/components/schemas/HikeCompanion"
+            }
+          }
+        }
+      },
+      "RegisteredHike": {
+        "type": "object",
+        "required": [
+          "destination",
+          "route",
+          "waypoints",
+          "date_time_start",
+          "date_time_end",
+          "hike_id",
+          "hiker_id",
+          "completed",
+          "party_size",
+          "people"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Trimmed non-empty destination.",
+            "example": "Monviso"
+          },
+          "route": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Trimmed non-empty route.",
+            "example": "Via Lago Chiaretto"
+          },
+          "waypoints": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Intermediate passage points; may be empty."
+          },
+          "date_time_start": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future departure with an explicit timezone."
+          },
+          "date_time_end": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Future expected return, strictly after departure, with an explicit timezone."
+          },
+          "party_size": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Total party size including the registering hiker. Optional on registration without companions: the database defaults to 1. The schema cannot distinguish an omitted size from an explicitly declared solo hike. Registering with any companions requires an explicit size. On PATCH, omission preserves the stored value. null is not supported.",
+            "example": 4
+          },
+          "people": {
+            "type": "array",
+            "description": "Known companions only, excluding the registering hiker. Partial lists are allowed, with at most party_size - 1 entries. On PATCH, the entire supplied list replaces the existing list; [] clears it and omission preserves it. Members need no accounts. List order is not guaranteed.",
+            "items": {
+              "$ref": "#/components/schemas/HikeCompanion"
+            }
+          },
+          "hike_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "hiker_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "completed": {
+            "type": "boolean",
+            "example": false
+          }
+        }
       }
     },
     "responses": {

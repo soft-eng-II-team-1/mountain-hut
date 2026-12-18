@@ -98,7 +98,7 @@ describe('POST /api/hikes - route unit tests', () => {
         }).expect(201);
 
         expect(daoMock.createHike).toHaveBeenCalledWith(USER_ID, payload.destination, payload.route,
-            payload.waypoints, payload.date_time_start, payload.date_time_end);
+            payload.waypoints, payload.date_time_start, payload.date_time_end, { partySize: undefined, people: undefined });
         expect(response.body).toEqual(saved);
     });
 
