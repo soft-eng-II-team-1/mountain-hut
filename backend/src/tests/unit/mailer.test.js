@@ -88,6 +88,7 @@ describe('Mailer Service (mailer.js)', () => {
                     user: 'test_ethereal_user',
                     pass: 'test_ethereal_pass',
                 },
+                requireTLS: true,
             });
         });
     });
