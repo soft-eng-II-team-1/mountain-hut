@@ -7,8 +7,12 @@ export type ToastItem = {
   type: ToastType;
   message: string;
   title?: string;
-  // ms before it closes by itself
-  duration: number;
+  // ms before it closes by itself; null keeps it open until the user closes it
+  duration: number | null;
+  // optional button next to the message
+  action?: {label: string; onClick: () => void};
+  // called when it closes by itself or the user closes it
+  onClose?: () => void;
 };
 
 type ToastState = {

@@ -64,3 +64,30 @@ export type ActiveHike = HikeInput & {
 export type OverdueHike = ActiveHike & {
   hiker: ActiveHike["hiker"] & {notes: string | null};
 };
+
+// GET /api/hikes/notifications (MH-24, staff): unread alerts the backend
+// raised for a hike, 2 to 6 hours past its expected return or back safe
+export type HikeNotificationStage =
+  | "overdue_2_hours"
+  | "overdue_3_hours"
+  | "overdue_4_hours"
+  | "overdue_5_hours"
+  | "overdue_6_hours"
+  | "returned";
+
+export type HikeNotification = {
+  notification_id: string;
+  stage: HikeNotificationStage;
+  created_at: string;
+  email_sent_at: string | null;
+  read_at: string | null;
+  hike: {
+    hike_id: string;
+    destination: string;
+    route: string;
+    date_time_start: string;
+    date_time_end: string;
+    completed: boolean;
+    hiker: {name: string; surname: string};
+  };
+};

@@ -35,7 +35,10 @@ export default function Toast({toast}: {toast: ToastItem}) {
 
   // Progress bar and slide-out both report through animationend; only react to our own
   const handleCardAnimationEnd = (e: AnimationEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget && leaving) remove(toast.id);
+    if (e.target === e.currentTarget && leaving) {
+      toast.onClose?.();
+      remove(toast.id);
+    }
   };
 
   return (
@@ -71,6 +74,19 @@ export default function Toast({toast}: {toast: ToastItem}) {
         <p className="mt-0.5 text-sm wrap-break-word text-[#23404d]/80">
           {toast.message}
         </p>
+        {toast.action && (
+          <button
+            type="button"
+            onClick={() => {
+              toast.action?.onClick();
+              setLeaving(true);
+            }}
+            className="mt-2 cursor-pointer text-sm font-semibold underline-offset-2 hover:underline"
+            style={{color}}
+          >
+            {toast.action.label}
+          </button>
+        )}
       </div>
 
       <button
@@ -93,7 +109,7 @@ export default function Toast({toast}: {toast: ToastItem}) {
       </button>
 
       {/* shrinking bar doubles as the timer: when it finishes the toast closes */}
-      {!leaving && (
+      {!leaving && toast.duration !== null && (
         <div
           className="animate-toast-progress absolute bottom-0 left-0 h-1 w-full origin-left"
           style={{

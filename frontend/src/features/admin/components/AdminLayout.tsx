@@ -3,6 +3,7 @@ import {Link, Outlet, useNavigate} from "react-router";
 import Sidebar from "../../../components/layout/Sidebar";
 import {useAuthStore} from "../../../store";
 import {toast} from "../../../components/popup";
+import {useHikeAlerts} from "../../hikes/lib/useHikeAlerts";
 import LayoutIcon from "../../../assets/icons/admin/dashboard.svg";
 
 const tables = {to: "/admin/tables", label: "Table Management"};
@@ -32,6 +33,8 @@ export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
   );
+  // MH-24: overdue hiker and hiker returned pop-ups, on every staff page
+  useHikeAlerts(user?.role === "warden");
 
   const handleLogout = async () => {
     try {

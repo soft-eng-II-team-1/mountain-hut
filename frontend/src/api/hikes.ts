@@ -4,6 +4,7 @@ import type {
   CompletedHike,
   Hike,
   HikeInput,
+  HikeNotification,
   HikeParty,
   OverdueHike,
   PopularHike,
@@ -35,3 +36,14 @@ export const getActiveHikes = () => request<ActiveHike[]>("/api/hikes/active");
 // MH-25 (wardens): hikes past their expected return, with party and emergency details
 export const getOverdueHikes = () =>
   request<OverdueHike[]>("/api/hikes/overdue");
+
+// MH-24 (staff): overdue and safe-return alerts nobody has closed yet
+export const getHikeNotifications = () =>
+  request<HikeNotification[]>("/api/hikes/notifications");
+
+// MH-24: closing the pop-up marks the alert as read for all the staff
+export const markHikeNotificationRead = (notificationId: string) =>
+  request<{notification_id: string; read_at: string}>(
+    `/api/hikes/notifications/${notificationId}/read`,
+    "PATCH",
+  );
