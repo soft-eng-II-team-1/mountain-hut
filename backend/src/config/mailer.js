@@ -24,6 +24,7 @@ const createTransporter = async () => {
       host: 'smtp.ethereal.email',
       port: 587,
       secure: false,
+      requireTLS: true,
       auth: {
         user: testAccount.user,
         pass: testAccount.pass,
