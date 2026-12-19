@@ -25,3 +25,10 @@ export const personText = (p: HikePerson) =>
 
 export const isOverdue = (hike: Pick<ActiveHike, "date_time_end">, now: number) =>
   new Date(hike.date_time_end).getTime() < now;
+
+// MH-24: 2 hours past the expected return the hiker is considered missing,
+// the same moment the backend raises the first alert
+export const MISSING_AFTER_MS = 2 * 60 * 60 * 1000;
+
+export const isMissing = (hike: Pick<ActiveHike, "date_time_end">, now: number) =>
+  new Date(hike.date_time_end).getTime() + MISSING_AFTER_MS <= now;

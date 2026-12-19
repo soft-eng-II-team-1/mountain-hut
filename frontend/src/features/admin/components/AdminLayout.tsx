@@ -13,7 +13,12 @@ const menus = {to: "/admin/menus", label: "Menu Management"};
 const activeHikes = {to: "/admin/hikes", label: "Active Hikes"};
 
 // the warden sees overdue hikes and their emergency details (MH-25)
-const wardenItems = [tables, slots, menus, activeHikes];
+const wardenItems = [
+  tables,
+  slots,
+  menus,
+  {to: "/admin/hikes", label: "Overdue Hikes"},
+];
 
 // occupancy (MH-12) and booking on behalf of a hiker (MH-07) are for employees only
 const employeeItems = [

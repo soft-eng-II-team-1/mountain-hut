@@ -5,7 +5,13 @@ import {getActiveHikes, getOverdueHikes} from "../../../api/hikes";
 import {useAuthStore} from "../../../store";
 import type {ActiveHike} from "../../../types";
 import WarningIcon from "../components/WarningIcon";
-import {dateTime, isOverdue, partySizeText, personText} from "../lib/hikeDetails";
+import {
+  dateTime,
+  isMissing,
+  isOverdue,
+  partySizeText,
+  personText,
+} from "../lib/hikeDetails";
 
 // the list is reloaded this often, so new hikes show up and late ones turn overdue
 const REFRESH_MS = 60 * 1000;
@@ -36,7 +42,7 @@ export default function ActiveHikesPage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
-        title="Active Hikes"
+        title={isWarden ? "Overdue Hikes" : "Active Hikes"}
         subtitle={
           isWarden
             ? "Monitor hikers who have not returned by their expected time and access their emergency details."
@@ -64,6 +70,7 @@ export default function ActiveHikesPage() {
                 key={h.hike_id}
                 hike={h}
                 overdue={isOverdue(h, loaded.at)}
+                missing={isMissing(h, loaded.at)}
                 isWarden={isWarden}
               />
             ))}
@@ -77,10 +84,13 @@ export default function ActiveHikesPage() {
 function HikeCard({
   hike: h,
   overdue,
+  missing,
   isWarden,
 }: {
   hike: ActiveHike;
   overdue: boolean;
+  // MH-24: 2 hours late, when the alerts start
+  missing: boolean;
   isWarden: boolean;
 }) {
   return (
@@ -93,11 +103,18 @@ function HikeCard({
         <p className="font-medium">
           {h.hiker.name} {h.hiker.surname} ({h.hiker.email})
         </p>
-        <span
-          className={`font-semibold ${overdue ? "text-[#c62828]" : "text-[#2e6b3a]"}`}
-        >
-          {overdue ? "Overdue" : "Active"}
-        </span>
+        {missing ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#c62828] px-2.5 py-0.5 text-xs font-semibold text-white">
+            <WarningIcon className="h-3.5 w-3.5" />
+            Missing
+          </span>
+        ) : (
+          <span
+            className={`font-semibold ${overdue ? "text-[#c62828]" : "text-[#2e6b3a]"}`}
+          >
+            {overdue ? "Overdue" : "Active"}
+          </span>
+        )}
       </div>
 
       <p className="mt-3 font-semibold break-words">{h.route}</p>
