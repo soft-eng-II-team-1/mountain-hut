@@ -25,6 +25,9 @@ export const getSlotsOccupancy = (from: Date, to: Date) => {
   return request<SlotOccupancy[]>(`/api/slots/occupancy?${params}`);
 };
 
+// one slot with its tables and their seats (public)
+export const getSlot = (slotId: string) => request<Slot>(`/api/slots/${slotId}`);
+
 export const createSlot = (data: SlotInput) =>
   request<Slot>("/api/slots", "POST", data);
 

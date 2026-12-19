@@ -23,6 +23,8 @@ import AdminLayout from "./features/admin/components/AdminLayout";
 import TableManagementPage from "./features/tables/pages/TableManagementPage";
 import TimeSlotManagementPage from "./features/admin/pages/TimeSlotManagementPage";
 import ReservationsPage from "./features/admin/pages/ReservationsPage";
+import ReservationListPage from "./features/admin/pages/ReservationListPage";
+import EditReservationPage from "./features/admin/pages/EditReservationPage";
 import OccupancyPage from "./features/admin/pages/OccupancyPage";
 import RepeatWeeklySchedulePage from "./features/admin/pages/RepeatWeeklySchedulePage";
 import MenuManagementPage from "./features/menus/pages/MenuManagementPage";
@@ -130,7 +132,13 @@ const router = createBrowserRouter([
                 children: [
                   // MH-12: booked and remaining seats of every slot
                   {path: "occupancy", element: <OccupancyPage />},
-                  {path: "reservations", element: <ReservationsPage />},
+                  // MH-13: find a reservation of a slot and change it
+                  {path: "reservations", element: <ReservationListPage />},
+                  {path: "reservations/new", element: <ReservationsPage />},
+                  {
+                    path: "reservations/:reservationId/edit",
+                    element: <EditReservationPage />,
+                  },
                 ],
               },
             ],
