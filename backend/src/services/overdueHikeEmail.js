@@ -213,10 +213,10 @@ const renderEmail = ({ title, color, background, badge, summary, sections, closi
  * @returns {{ subject: string, text: string, html: string }}
  */
 export function buildOverdueHikeEmail(hike, stage) {
-    const hours = OVERDUE_STAGE_HOURS[stage];
-    if (hours === undefined) {
+    if (!Object.hasOwn(OVERDUE_STAGE_HOURS, stage)) {
         throw new Error(`Unknown overdue stage: ${stage}`);
     }
+    const hours = OVERDUE_STAGE_HOURS[stage];
 
     const name = fullName(hike.hiker);
     const expectedReturn = new Date(hike.date_time_end);
