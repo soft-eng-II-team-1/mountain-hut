@@ -136,11 +136,20 @@ function HikeRow({hike: h, onConfirm}: {hike: Hike; onConfirm: () => void}) {
           <p className="break-words">Waypoints: {h.waypoints.join(", ")}</p>
         )}
         <p className="break-words text-[#23404d]/70">{h.route}</p>
+        <p>Party Size: {h.party_size}</p>
       </div>
       <div className="flex items-center justify-between gap-6 sm:justify-end">
         <span className="text-sm font-semibold text-[#2e6b3a]">
           {h.started ? "In progress" : "Registered"}
         </span>
+        {!h.started && (
+          <Link
+            to={`/profile/hikes/${h.hike_id}/party`}
+            className="text-sm font-semibold underline hover:text-[#1c3440]"
+          >
+            Edit Party
+          </Link>
+        )}
         <button type="button" onClick={onConfirm} className={primaryButton}>
           Confirm Safe Arrival
         </button>

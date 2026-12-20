@@ -3,7 +3,7 @@ import {body, param, query} from "express-validator";
 
 import SlotDAO, {SlotError} from "../dao/SlotDAO.js";
 import validateRequest from "../middlewares/validateParams.js";
-import {isStaff} from "../middlewares/auth.js";
+import {isEmployee, isStaff} from "../middlewares/auth.js";
 import {isMonday, weekBounds} from "../services/hutTime.js";
 import {
   normalizeMenu,
@@ -181,6 +181,47 @@ router.get(
       return res.status(200).json(slots);
     } catch (err) {
       return next(err);
+    }
+  },
+);
+
+/*** MH-12: occupancy ***/
+// GET /occupancy comes before /:slotId, otherwise "occupancy" would be read as a slotId
+
+// GET /api/slots/occupancy?from=...&to=...
+// Booked and remaining seats of every slot, to monitor demand
+//employee only
+router.get(
+  "/occupancy",
+  isEmployee,
+  listRules,
+  validateRequest,
+  async (req, res, next) => {
+    try {
+      const from = req.query.from ? new Date(req.query.from) : undefined;
+      const to = req.query.to ? new Date(req.query.to) : undefined;
+      const occupancy = await slotDao.getSlotsOccupancy(from, to);
+      return res.status(200).json(occupancy);
+    } catch (err) {
+      return next(err);
+    }
+  },
+);
+
+// GET /api/slots/:slotId/occupancy
+// Booked and remaining seats of a single slot
+//employee only
+router.get(
+  "/:slotId/occupancy",
+  isEmployee,
+  slotIdParam,
+  validateRequest,
+  async (req, res, next) => {
+    try {
+      const occupancy = await slotDao.getSlotOccupancy(req.params.slotId);
+      return res.status(200).json(occupancy);
+    } catch (err) {
+      return handleError(err, res, next);
     }
   },
 );

@@ -165,6 +165,8 @@ describe('GET /api/hikes/current', () => {
             date_time_end: current.date_time_end.toISOString(),
             completed: false,
             started: true,
+            party_size: 1,
+            people: [],
         });
         expect(res.body).not.toHaveProperty('hiker_id');
     });
@@ -476,6 +478,8 @@ describe('GET /api/hikes/active - response content', () => {
                 phone: '+39 3331234567',
                 emergency_contact: '+39 3339876543',
             },
+            party_size: 1,
+            people: [],
         });
     });
 

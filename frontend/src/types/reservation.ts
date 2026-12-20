@@ -17,6 +17,8 @@ export type SlotAvailability = {
   totalAvailableSeats: number;
   // preview of the tables the party would get
   suggestedTables: {table_id: string; number: string; seats_reserved: number}[];
+  // tables of the slot with at least one free seat (empty when the party does not fit)
+  availableTables?: {table_id: string; number: string; remainingSeats: number}[];
 };
 
 // Body of POST /api/slots/:slotId/reservations/for-hiker (MH-07, employees only):
@@ -63,3 +65,33 @@ export type ReservationUpdate = {
   people: number;
   requirements: PartyRequirement[];
 };
+
+// Who a reservation is for, as the staff sees it: a registered hiker
+// (user_id set) or a temporary contact with only a name and maybe a phone
+export type ReservationContact = {
+  hiker: {
+    user_id: string;
+    name: string;
+    surname: string;
+    email: string;
+    phone: string | null;
+    emergency_contact?: string | null;
+    notes?: string | null;
+  } | null;
+  temporary_name: string | null;
+  temporary_phone: string | null;
+};
+
+// MH-13 (staff): a reservation with its contact, item of GET /api/reservations
+// (future reservations only) and answer of GET /api/reservations/staff/:reservationId
+export type StaffReservation = ReservationDetails & ReservationContact;
+
+// PUT /api/reservations/:reservationId/{people,tables,requirements} (MH-13):
+// the updated reservation, whether something changed and whether the hiker got the email
+export type EmployeeChangeResult = ReservationDetails & {
+  changed: boolean;
+  confirmation_sent: boolean;
+};
+
+// one table of the new allocation of PUT /api/reservations/:reservationId/tables
+export type TableAllocation = {table_id: string; seats_reserved: number};

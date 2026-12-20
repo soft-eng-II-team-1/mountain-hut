@@ -1,12 +1,15 @@
 import {request} from "./client";
 import type {
   BookableSlot,
+  EmployeeChangeResult,
   PartyRequirement,
   Reservation,
   ReservationDetails,
   ReservationUpdate,
   SlotAvailability,
   StaffBookingInput,
+  StaffReservation,
+  TableAllocation,
 } from "../types";
 
 // The backend leaves out slots that start in less than 2 hours
@@ -102,3 +105,46 @@ export const updateReservation = (
 // MH-08: cancels a booking of the logged-in hiker; the backend refuses slots already started
 export const cancelReservation = (reservationId: string) =>
   request<void>(`/api/reservations/${reservationId}`, "DELETE");
+
+/*** MH-13: an employee changes a reservation ***/
+
+// every reservation of a slot, with who it is for. GET /api/reservations answers
+// with the future reservations of all the slots, so the slot is picked here
+export const getSlotReservations = async (slotId: string) => {
+  const all = await request<StaffReservation[]>("/api/reservations");
+  return all.filter((r) => r.slot.slot_id === slotId);
+};
+
+// one reservation, with who it is for
+export const getStaffReservation = (reservationId: string) =>
+  request<StaffReservation>(`/api/reservations/staff/${reservationId}`);
+
+// new total party size; the backend refuses a smaller party and seats the new people
+export const setReservationPeople = (reservationId: string, people: number) =>
+  request<EmployeeChangeResult>(
+    `/api/reservations/${reservationId}/people`,
+    "PUT",
+    {people},
+  );
+
+// the complete new table allocation; the seats must add up to the party size
+export const setReservationTables = (
+  reservationId: string,
+  tables: TableAllocation[],
+) =>
+  request<EmployeeChangeResult>(
+    `/api/reservations/${reservationId}/tables`,
+    "PUT",
+    {tables},
+  );
+
+// replaces every dietary requirement, [] clears them
+export const setReservationRequirements = (
+  reservationId: string,
+  requirements: PartyRequirement[],
+) =>
+  request<EmployeeChangeResult>(
+    `/api/reservations/${reservationId}/requirements`,
+    "PUT",
+    {requirements},
+  );

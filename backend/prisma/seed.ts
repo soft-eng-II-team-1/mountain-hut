@@ -27,6 +27,8 @@ async function main() {
     await prisma.slot_table.deleteMany();
     await prisma.slot.deleteMany();
     await prisma.table.deleteMany();
+    await prisma.hike.deleteMany();
+    await prisma.otp_user.deleteMany();
     await prisma.user.deleteMany();
 
     // 2. Creazione Utenti con hashing e tipo enum 'user_role'

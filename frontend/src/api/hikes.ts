@@ -4,6 +4,9 @@ import type {
   CompletedHike,
   Hike,
   HikeInput,
+  HikeNotification,
+  HikeParty,
+  OverdueHike,
   PopularHike,
 } from "../types";
 
@@ -22,6 +25,25 @@ export const getCurrentHike = () => request<Hike | null>("/api/hikes/current");
 export const confirmSafeArrival = (hikeId: string) =>
   request<CompletedHike>(`/api/hikes/${hikeId}/complete`, "PATCH");
 
+// MH-23: update party size and companions, only before departure
+export const updateHikeParty = (hikeId: string, data: HikeParty) =>
+  request<Hike>(`/api/hikes/${hikeId}/party`, "PATCH", data);
+
 // MH-21 (employees): hikes that have started and are not completed yet,
 // the ones expected back first on top
 export const getActiveHikes = () => request<ActiveHike[]>("/api/hikes/active");
+
+// MH-25 (wardens): hikes past their expected return, with party and emergency details
+export const getOverdueHikes = () =>
+  request<OverdueHike[]>("/api/hikes/overdue");
+
+// MH-24 (staff): overdue and safe-return alerts nobody has closed yet
+export const getHikeNotifications = () =>
+  request<HikeNotification[]>("/api/hikes/notifications");
+
+// MH-24: closing the pop-up marks the alert as read for all the staff
+export const markHikeNotificationRead = (notificationId: string) =>
+  request<{notification_id: string; read_at: string}>(
+    `/api/hikes/notifications/${notificationId}/read`,
+    "PATCH",
+  );

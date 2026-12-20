@@ -3,20 +3,32 @@ import {Link, Outlet, useNavigate} from "react-router";
 import Sidebar from "../../../components/layout/Sidebar";
 import {useAuthStore} from "../../../store";
 import {toast} from "../../../components/popup";
+import {useHikeAlerts} from "../../hikes/lib/useHikeAlerts";
 import LayoutIcon from "../../../assets/icons/admin/dashboard.svg";
 
-const staffItems = [
-  {to: "/admin/tables", label: "Table Management"},
-  {to: "/admin/slots", label: "Time Slot Management"},
-  {to: "/admin/menus", label: "Menu Management"},
+const tables = {to: "/admin/tables", label: "Table Management"};
+const slots = {to: "/admin/slots", label: "Time Slot Management"};
+const menus = {to: "/admin/menus", label: "Menu Management"};
+
+const activeHikes = {to: "/admin/hikes", label: "Active Hikes"};
+
+// the warden sees overdue hikes and their emergency details (MH-25)
+const wardenItems = [
+  tables,
+  slots,
+  menus,
+  {to: "/admin/hikes", label: "Overdue Hikes"},
 ];
 
-// booking on behalf of a hiker is for employees only (MH-07)
+// occupancy (MH-12) and booking on behalf of a hiker (MH-07) are for employees only
 const employeeItems = [
-  ...staffItems,
+  tables,
+  slots,
+  {to: "/admin/occupancy", label: "Occupancy"},
   {to: "/admin/reservations", label: "Reservations"},
+  menus,
   // MH-21: hikers currently out
-  {to: "/admin/hikes", label: "Active Hikes"},
+  activeHikes,
 ];
 
 export default function AdminLayout() {
@@ -26,6 +38,8 @@ export default function AdminLayout() {
   const [sidebarOpen, setSidebarOpen] = useState(
     () => window.matchMedia("(min-width: 768px)").matches,
   );
+  // MH-24: overdue hiker and hiker returned pop-ups, on every staff page
+  useHikeAlerts(user?.role === "warden");
 
   const handleLogout = async () => {
     try {
@@ -44,7 +58,7 @@ export default function AdminLayout() {
   return (
     <div className="flex h-full bg-[#f3f5f7] text-[#23404d]">
       <Sidebar
-        items={user?.role === "employee" ? employeeItems : staffItems}
+        items={user?.role === "employee" ? employeeItems : wardenItems}
         sectionLabel="Dashboard"
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}

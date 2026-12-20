@@ -1,5 +1,11 @@
 import {request} from "./client";
-import type {PreviousMenu, Slot, SlotInput, Table} from "../types";
+import type {
+  PreviousMenu,
+  Slot,
+  SlotInput,
+  SlotOccupancy,
+  Table,
+} from "../types";
 
 // Slots that overlap [from, to)
 export const getSlots = (from: Date, to: Date) => {
@@ -9,6 +15,18 @@ export const getSlots = (from: Date, to: Date) => {
   });
   return request<Slot[]>(`/api/slots?${params}`);
 };
+
+// MH-12: booked and remaining seats of the slots that overlap [from, to)
+export const getSlotsOccupancy = (from: Date, to: Date) => {
+  const params = new URLSearchParams({
+    from: from.toISOString(),
+    to: to.toISOString(),
+  });
+  return request<SlotOccupancy[]>(`/api/slots/occupancy?${params}`);
+};
+
+// one slot with its tables and their seats (public)
+export const getSlot = (slotId: string) => request<Slot>(`/api/slots/${slotId}`);
 
 export const createSlot = (data: SlotInput) =>
   request<Slot>("/api/slots", "POST", data);

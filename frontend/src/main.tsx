@@ -17,15 +17,20 @@ import MyBookingsPage from "./features/profile/pages/MyBookingsPage";
 import ReservationDetailsPage from "./features/profile/pages/ReservationDetailsPage";
 import EditBookingPage from "./features/profile/pages/EditBookingPage";
 import MyHikesPage from "./features/profile/pages/MyHikesPage";
+import EditHikePartyPage from "./features/profile/pages/EditHikePartyPage";
 import RegisterHikePage from "./features/hikes/pages/RegisterHikePage";
 import AdminLayout from "./features/admin/components/AdminLayout";
 import TableManagementPage from "./features/tables/pages/TableManagementPage";
 import TimeSlotManagementPage from "./features/admin/pages/TimeSlotManagementPage";
 import ReservationsPage from "./features/admin/pages/ReservationsPage";
+import ReservationListPage from "./features/admin/pages/ReservationListPage";
+import EditReservationPage from "./features/admin/pages/EditReservationPage";
+import OccupancyPage from "./features/admin/pages/OccupancyPage";
 import RepeatWeeklySchedulePage from "./features/admin/pages/RepeatWeeklySchedulePage";
 import MenuManagementPage from "./features/menus/pages/MenuManagementPage";
 import MealsAndMenusPage from "./features/menus/pages/MealsAndMenusPage";
 import ActiveHikesPage from "./features/hikes/pages/ActiveHikesPage";
+import EmergencyDetailsPage from "./features/hikes/pages/EmergencyDetailsPage";
 import BookTablePage from "./features/booking/pages/BookTablePage";
 import {ALL_ROLES, STAFF_ROLES} from "./types";
 import PartyRequirementsPage from "./features/booking/pages/PartyRequirementsPage";
@@ -87,6 +92,10 @@ const router = createBrowserRouter([
                     element: <EditBookingPage />,
                   },
                   {path: "hikes", element: <MyHikesPage />},
+                  {
+                    path: "hikes/:hikeId/party",
+                    element: <EditHikePartyPage />,
+                  },
                 ],
               },
             ],
@@ -106,12 +115,30 @@ const router = createBrowserRouter([
               {path: "slots/repeat", element: <RepeatWeeklySchedulePage />},
               // MH-10: define the menu of each time slot
               {path: "menus", element: <MenuManagementPage />},
+              // MH-21 / MH-25: employees see active hikes, wardens the overdue ones
+              {path: "hikes", element: <ActiveHikesPage />},
+              {
+                element: <RequireRole roles={["warden"]} />,
+                children: [
+                  {
+                    path: "hikes/:hikeId/emergency",
+                    element: <EmergencyDetailsPage />,
+                  },
+                ],
+              },
               // MH-07: only employees can book on behalf of a hiker
               {
                 element: <RequireRole roles={["employee"]} />,
                 children: [
-                  {path: "reservations", element: <ReservationsPage />},
-                  {path: "hikes", element: <ActiveHikesPage />},
+                  // MH-12: booked and remaining seats of every slot
+                  {path: "occupancy", element: <OccupancyPage />},
+                  // MH-13: find a reservation of a slot and change it
+                  {path: "reservations", element: <ReservationListPage />},
+                  {path: "reservations/new", element: <ReservationsPage />},
+                  {
+                    path: "reservations/:reservationId/edit",
+                    element: <EditReservationPage />,
+                  },
                 ],
               },
             ],
