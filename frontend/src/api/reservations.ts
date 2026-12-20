@@ -108,16 +108,16 @@ export const cancelReservation = (reservationId: string) =>
 
 /*** MH-13: an employee changes a reservation ***/
 
-// NOTE: the two reads below are not in the backend yet (staff can only change
-// reservations today, the existing GET /api/reservations/:id is for hikers only)
-
-// every reservation of a slot, with who it is for
-export const getSlotReservations = (slotId: string) =>
-  request<StaffReservation[]>(`/api/slots/${slotId}/reservations`);
+// every reservation of a slot, with who it is for. GET /api/reservations answers
+// with the future reservations of all the slots, so the slot is picked here
+export const getSlotReservations = async (slotId: string) => {
+  const all = await request<StaffReservation[]>("/api/reservations");
+  return all.filter((r) => r.slot.slot_id === slotId);
+};
 
 // one reservation, with who it is for
 export const getStaffReservation = (reservationId: string) =>
-  request<StaffReservation>(`/api/reservations/${reservationId}/staff`);
+  request<StaffReservation>(`/api/reservations/staff/${reservationId}`);
 
 // new total party size; the backend refuses a smaller party and seats the new people
 export const setReservationPeople = (reservationId: string, people: number) =>

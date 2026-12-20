@@ -93,6 +93,9 @@ export default function ReservationListPage() {
   if (loadingSlots) message = "Loading time slots…";
   else if (slots.error) message = slots.error;
   else if (!slot) message = "There are no time slots on this day.";
+  // the backend lists only reservations of meals still to come
+  else if (started)
+    message = "This meal has already started, its reservations can no longer be changed.";
   else if (loadingReservations) message = "Loading reservations…";
   else if (reservations?.error) message = reservations.error;
   else if (list.length === 0)

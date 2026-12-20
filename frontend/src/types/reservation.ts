@@ -75,14 +75,15 @@ export type ReservationContact = {
     surname: string;
     email: string;
     phone: string | null;
+    emergency_contact?: string | null;
+    notes?: string | null;
   } | null;
   temporary_name: string | null;
   temporary_phone: string | null;
 };
 
-// MH-13 (employees): a reservation with its contact.
-// Item of GET /api/slots/:slotId/reservations and answer of
-// GET /api/reservations/:reservationId/staff (both still to be added in the backend)
+// MH-13 (staff): a reservation with its contact, item of GET /api/reservations
+// (future reservations only) and answer of GET /api/reservations/staff/:reservationId
 export type StaffReservation = ReservationDetails & ReservationContact;
 
 // PUT /api/reservations/:reservationId/{people,tables,requirements} (MH-13):
