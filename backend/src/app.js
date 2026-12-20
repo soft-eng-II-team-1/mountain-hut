@@ -28,6 +28,22 @@ import { requirePasswordChange } from './middlewares/auth.js';
 dotenv.config();
 
 const app = express();
+app.disable('x-powered-by');
+
+if (process.env.SERVE_FRONTEND === 'true') {
+  const frontendDirectory = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../public',
+  );
+  app.use(express.static(frontendDirectory));
+  app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api')) {
+      return next();
+    }
+
+    res.sendFile(path.join(frontendDirectory, 'index.html'));
+  });
+}
 
 app.use(cors({
   origin: 'http://localhost:5173',
@@ -113,21 +129,6 @@ app.use('/api/hikers', hikerRoutes);
 // MH-21: GET /api/hikes/active
 // MH-22: GET /api/hikes/current, PATCH /api/hikes/:hikeId/complete
 app.use('/api/hikes', hikeRoutes);
-
-if (process.env.SERVE_FRONTEND === 'true') {
-  const frontendDirectory = path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    '../public',
-  );
-  app.use(express.static(frontendDirectory));
-  app.use((req, res, next) => {
-    if (req.method !== 'GET' || req.path.startsWith('/api')) {
-      return next();
-    }
-
-    res.sendFile(path.join(frontendDirectory, 'index.html'));
-  });
-}
 
 //error handler 
 app.use((err, req, res, next) => {

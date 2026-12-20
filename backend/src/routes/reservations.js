@@ -5,7 +5,7 @@ import ReservationDAO, { ReservationError } from '../dao/ReservationDAO.js';
 import { sendReservationConfirmation } from '../services/reservationConfirmation.js';
 import { sendReservationUpdate } from '../services/reservationUpdate.js';
 import validateRequest from '../middlewares/validateParams.js';
-import { isLoggedIn, isHiker, isEmployee } from '../middlewares/auth.js';
+import { isLoggedIn, isHiker, isEmployee, isStaff } from '../middlewares/auth.js';
 
 
 const router = Router();
@@ -298,6 +298,36 @@ router.post('/slots/:slotId/reservations/for-hiker', isEmployee, async (req, res
         ) {
             return res.status(400).json({ error: error.message });
         }
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// GET /api/reservations
+// Future reservations of all the hikers, only for the staff
+router.get('/reservations', isStaff, async (req, res) => {
+    try {
+        const reservations = await ReservationDAO.getStaffReservations();
+        res.status(200).json(reservations);
+    } catch (error) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+// GET /api/reservations/staff/:reservationId
+// Details of any reservation, only for the staff
+router.get('/reservations/staff/:reservationId', isStaff, async (req, res) => {
+    try {
+        if (!UUID_REGEX.test(req.params.reservationId)) {
+            return res.status(422).json({ errors: [{ field: 'reservationId', message: 'reservationId must be a valid UUID' }] });
+        }
+
+        const details = await ReservationDAO.getStaffReservationDetails(req.params.reservationId);
+        if (!details) {
+            return res.status(404).json({ error: "Reservation not found" });
+        }
+
+        res.status(200).json(details);
+    } catch (error) {
         res.status(500).json({ error: error.message });
     }
 });
