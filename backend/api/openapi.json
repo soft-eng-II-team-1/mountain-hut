@@ -1123,6 +1123,101 @@
         "description": "Only hikers can book. The party is seated at one table if possible, otherwise over the fewest tables. Optional party requirements can be given as a list (at most `people` items), each with its own allergies flag and description; missing, null or [] means no requirements. Returns 422 if requirements is not a list, has more items than people, an item is not an object, allergies is not a boolean, or a description is empty or longer than 500 characters after trimming."
       }
     },
+    "/api/reservations": {
+      "get": {
+        "summary": "Future reservations of all the hikers (staff only)",
+        "description": "Requires an authenticated employee or warden. Returns the reservations whose slot has not started yet, ordered by slot start.",
+        "responses": {
+          "200": {
+            "description": "Future reservations; an empty array when there are none",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StaffReservationDetails"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/reservations/staff/{reservation_id}": {
+      "parameters": [
+        {
+          "name": "reservation_id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Details of any reservation (staff only)",
+        "description": "Requires an authenticated employee or warden. Past reservations can be read too.",
+        "responses": {
+          "200": {
+            "description": "Reservation details",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffReservationDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "description": "Reservation not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationError"
+          },
+          "500": {
+            "description": "Unexpected server error.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/reservations/{reservation_id}": {
       "parameters": [
         {
@@ -2498,6 +2593,58 @@
             }
           }
         }
+      },
+      "StaffReservationDetails": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ReservationDetails"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "hiker": {
+                "type": "object",
+                "nullable": true,
+                "description": "null for a temporary contact",
+                "properties": {
+                  "phone": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "emergency_contact": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "notes": {
+                    "type": "string",
+                    "nullable": true
+                  }
+                }
+              },
+              "temporary_name": {
+                "type": "string",
+                "nullable": true,
+                "description": "Set only for a temporary contact"
+              },
+              "temporary_phone": {
+                "type": "string",
+                "nullable": true
+              },
+              "tables": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "seats": {
+                      "type": "integer",
+                      "description": "Total seats of the table"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
       },
       "ReservationUpdateResult": {
         "allOf": [

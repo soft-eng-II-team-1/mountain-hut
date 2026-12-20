@@ -51,6 +51,42 @@ const checkEmployeeModificationTime = (slot) => {
     }
 };
 
+const formatReservation = (reservation) => ({
+    reservation_id: reservation.reservation_id,
+    people: reservation.people,
+    requirements: sortRequirements(reservation.reservation_requirement),
+    // derived from the list, so it can never disagree with it (e.g. rows migrated with the flag but no text)
+    has_allergies: reservation.reservation_requirement.some(r => r.allergies),
+    slot: {
+        slot_id: reservation.slot.slot_id,
+        date_time_start: reservation.slot.date_time_start,
+        date_time_end: reservation.slot.date_time_end
+    },
+    hiker: reservation.user,
+    tables: reservation.reservation_table
+        .map(rt => ({ table_id: rt.table_id, number: rt.table.number, seats_reserved: rt.seats_reserved }))
+        .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
+});
+
+const STAFF_RESERVATION_INCLUDE = {
+    slot: true,
+    user: { select: { user_id: true, name: true, surname: true, email: true, phone: true, emergency_contact: true, notes: true } },
+    reservation_table: { include: { table: true } },
+    reservation_requirement: { select: { allergies: true, description: true } }
+};
+
+// staff also sees the temporary contact and the total seats of each table
+const formatStaffReservation = (reservation) => {
+    const details = formatReservation(reservation);
+    const seats = new Map(reservation.reservation_table.map(rt => [rt.table_id, rt.table.seats]));
+    return {
+        ...details,
+        temporary_name: reservation.temporary_name,
+        temporary_phone: reservation.temporary_phone,
+        tables: details.tables.map(t => ({ ...t, seats: seats.get(t.table_id) }))
+    };
+};
+
 
 class ReservationDAO {
     // `db` can be a transaction client, so the check sees the same snapshot used to save
@@ -515,22 +551,28 @@ class ReservationDAO {
             return null;
         }
 
-        return {
-            reservation_id: reservation.reservation_id,
-            people: reservation.people,
-            requirements: sortRequirements(reservation.reservation_requirement),
-            // derived from the list, so it can never disagree with it (e.g. rows migrated with the flag but no text)
-            has_allergies: reservation.reservation_requirement.some(r => r.allergies),
-            slot: {
-                slot_id: reservation.slot.slot_id,
-                date_time_start: reservation.slot.date_time_start,
-                date_time_end: reservation.slot.date_time_end
-            },
-            hiker: reservation.user,
-            tables: reservation.reservation_table
-                .map(rt => ({ table_id: rt.table_id, number: rt.table.number, seats_reserved: rt.seats_reserved }))
-                .sort((a, b) => a.number.localeCompare(b.number, undefined, { numeric: true }))
-        };
+        return formatReservation(reservation);
+    }
+
+    // Future reservations of all the hikers, for the staff
+    static async getStaffReservations() {
+        const reservations = await prisma.reservation.findMany({
+            where: { slot: { date_time_start: { gte: new Date() } } },
+            include: STAFF_RESERVATION_INCLUDE,
+            orderBy: [{ slot: { date_time_start: 'asc' } }, { reservation_id: 'asc' }]
+        });
+
+        return reservations.map(formatStaffReservation);
+    }
+
+    // Returns null if the reservation does not exist
+    static async getStaffReservationDetails(reservationId) {
+        const reservation = await prisma.reservation.findUnique({
+            where: { reservation_id: reservationId },
+            include: STAFF_RESERVATION_INCLUDE
+        });
+
+        return reservation ? formatStaffReservation(reservation) : null;
     }
 
     static async getActiveReservationsForUser(userId) {
