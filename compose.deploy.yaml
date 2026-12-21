@@ -17,7 +17,7 @@ services:
       start_period: 5s
 
   app:
-    image: ${APP_IMAGE:-docker.io/<registry-user>/mountain-hut:sprint2}
+    image: ${APP_IMAGE:-docker.io/giusluca99/mountain-hut:sprint4}
     container_name: mountain_hut_deployment_app
     restart: unless-stopped
     environment:

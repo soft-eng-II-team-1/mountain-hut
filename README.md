@@ -246,8 +246,6 @@ Example public image reference:
 docker.io/<registry-user>/mountain-hut:sprint2
 ```
 
-Add the complete public image reference to the project spreadsheet before the Sprint 2 deadline.
-
 ---
 
 ## 3. Run the Docker image
@@ -264,7 +262,7 @@ POSTGRES_PASSWORD=<secure-postgres-password>
 POSTGRES_DB=mountain_hut
 SESSION_SECRET=<long-random-session-secret>
 APP_PORT=8080
-APP_IMAGE=docker.io/<registry-user>/mountain-hut:sprint2
+APP_IMAGE=docker.io/<registry-user>/mountain-hut:sprint4
 SMTP_HOST=
 SMTP_PORT=
 SMTP_USER=
